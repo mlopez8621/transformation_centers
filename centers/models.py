@@ -1,0 +1,198 @@
+from django.db import models
+from django.contrib.auth import get_user_model
+from django.core.validators import MinValueValidator, MaxValueValidator
+
+User = get_user_model()
+
+
+class TenantAwareModel(models.Model):
+    """Modelo base para todos los modelos que pertenecen a un tenant"""
+    tenant = models.ForeignKey('tenants.Tenant', on_delete=models.CASCADE, verbose_name='Centro')
+    
+    class Meta:
+        abstract = True
+
+
+class TransformationCenter(models.Model):
+    """Model for transformation centers."""
+    
+    name = models.CharField(max_length=200, verbose_name='Nombre')
+    description = models.TextField(verbose_name='Descripción')
+    address = models.TextField(verbose_name='Dirección')
+    city = models.CharField(max_length=100, verbose_name='Ciudad')
+    postal_code = models.CharField(max_length=10, verbose_name='Código Postal')
+    phone = models.CharField(max_length=20, verbose_name='Teléfono')
+    email = models.EmailField(verbose_name='Email')
+    website = models.URLField(blank=True, verbose_name='Sitio Web')
+    capacity = models.PositiveIntegerField(verbose_name='Capacidad')
+    is_active = models.BooleanField(default=True, verbose_name='Activo')
+    manager = models.ForeignKey(
+        User, 
+        on_delete=models.SET_NULL, 
+        null=True, 
+        blank=True,
+        related_name='managed_centers',
+        verbose_name='Gestor'
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Fecha de Creación')
+    updated_at = models.DateTimeField(auto_now=True, verbose_name='Fecha de Actualización')
+    
+    class Meta:
+        verbose_name = 'Centro de Transformación'
+        verbose_name_plural = 'Centros de Transformación'
+        ordering = ['name']
+    
+    def __str__(self):
+        return self.name
+
+
+class Program(TenantAwareModel):
+    """Model for educational programs."""
+    
+    PROGRAM_TYPE_CHOICES = [
+        ('technical', 'Técnico'),
+        ('vocational', 'Vocacional'),
+        ('certification', 'Certificación'),
+        ('workshop', 'Taller'),
+        ('course', 'Curso'),
+    ]
+    
+    name = models.CharField(max_length=200, verbose_name='Nombre')
+    description = models.TextField(verbose_name='Descripción')
+    program_type = models.CharField(
+        max_length=20, 
+        choices=PROGRAM_TYPE_CHOICES, 
+        verbose_name='Tipo de Programa'
+    )
+    duration_hours = models.PositiveIntegerField(verbose_name='Duración (horas)')
+    difficulty_level = models.PositiveIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(5)],
+        verbose_name='Nivel de Dificultad'
+    )
+    prerequisites = models.TextField(blank=True, verbose_name='Prerrequisitos')
+    is_active = models.BooleanField(default=True, verbose_name='Activo')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Fecha de Creación')
+    updated_at = models.DateTimeField(auto_now=True, verbose_name='Fecha de Actualización')
+    
+    class Meta:
+        verbose_name = 'Programa'
+        verbose_name_plural = 'Programas'
+        ordering = ['name']
+    
+    def __str__(self):
+        return self.name
+
+
+class Course(TenantAwareModel):
+    """Model for specific course instances."""
+    
+    STATUS_CHOICES = [
+        ('scheduled', 'Programado'),
+        ('ongoing', 'En Curso'),
+        ('completed', 'Completado'),
+        ('cancelled', 'Cancelado'),
+    ]
+    
+    program = models.ForeignKey(Program, on_delete=models.CASCADE, verbose_name='Programa')
+    center = models.ForeignKey(TransformationCenter, on_delete=models.CASCADE, verbose_name='Centro')
+    name = models.CharField(max_length=200, verbose_name='Nombre del Curso')
+    start_date = models.DateTimeField(verbose_name='Fecha de Inicio')
+    end_date = models.DateTimeField(verbose_name='Fecha de Fin')
+    max_students = models.PositiveIntegerField(verbose_name='Máximo de Estudiantes')
+    current_students = models.PositiveIntegerField(default=0, verbose_name='Estudiantes Actuales')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='scheduled', verbose_name='Estado')
+    instructor = models.ForeignKey(
+        User, 
+        on_delete=models.SET_NULL, 
+        null=True, 
+        blank=True,
+        related_name='taught_courses',
+        verbose_name='Instructor'
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Fecha de Creación')
+    updated_at = models.DateTimeField(auto_now=True, verbose_name='Fecha de Actualización')
+    
+    class Meta:
+        verbose_name = 'Curso'
+        verbose_name_plural = 'Cursos'
+        ordering = ['-start_date']
+    
+    def __str__(self):
+        return f"{self.name} - {self.center.name}"
+    
+    @property
+    def is_full(self):
+        return self.current_students >= self.max_students
+    
+    @property
+    def available_spots(self):
+        return self.max_students - self.current_students
+
+
+class Enrollment(TenantAwareModel):
+    """Model for student enrollments in courses."""
+    
+    STATUS_CHOICES = [
+        ('pending', 'Pendiente'),
+        ('approved', 'Aprobado'),
+        ('rejected', 'Rechazado'),
+        ('completed', 'Completado'),
+        ('dropped', 'Abandonado'),
+    ]
+    
+    student = models.ForeignKey(
+        User, 
+        on_delete=models.CASCADE, 
+        related_name='enrollments',
+        verbose_name='Estudiante'
+    )
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='enrollments', verbose_name='Curso')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending', verbose_name='Estado')
+    enrollment_date = models.DateTimeField(auto_now_add=True, verbose_name='Fecha de Inscripción')
+    completion_date = models.DateTimeField(null=True, blank=True, verbose_name='Fecha de Finalización')
+    grade = models.DecimalField(
+        max_digits=5, 
+        decimal_places=2, 
+        null=True, 
+        blank=True,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        verbose_name='Calificación'
+    )
+    notes = models.TextField(blank=True, verbose_name='Notas')
+    
+    class Meta:
+        verbose_name = 'Inscripción'
+        verbose_name_plural = 'Inscripciones'
+        unique_together = ['student', 'course']
+        ordering = ['-enrollment_date']
+    
+    def __str__(self):
+        return f"{self.student.get_full_name()} - {self.course.name}"
+
+
+class Schedule(TenantAwareModel):
+    """Model for course schedules."""
+    
+    DAY_CHOICES = [
+        ('monday', 'Lunes'),
+        ('tuesday', 'Martes'),
+        ('wednesday', 'Miércoles'),
+        ('thursday', 'Jueves'),
+        ('friday', 'Viernes'),
+        ('saturday', 'Sábado'),
+        ('sunday', 'Domingo'),
+    ]
+    
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='schedules', verbose_name='Curso')
+    day_of_week = models.CharField(max_length=10, choices=DAY_CHOICES, verbose_name='Día de la Semana')
+    start_time = models.TimeField(verbose_name='Hora de Inicio')
+    end_time = models.TimeField(verbose_name='Hora de Fin')
+    classroom = models.CharField(max_length=100, verbose_name='Aula')
+    
+    class Meta:
+        verbose_name = 'Horario'
+        verbose_name_plural = 'Horarios'
+        ordering = ['day_of_week', 'start_time']
+    
+    def __str__(self):
+        return f"{self.course.name} - {self.get_day_of_week_display()} {self.start_time}-{self.end_time}"
