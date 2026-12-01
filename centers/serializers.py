@@ -1,7 +1,9 @@
 from django.contrib.auth import get_user_model
+from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 from tenants.models import Membresia
-from .models import Program, Course, DirectorEdicion, Enrollment, Entrenador, Persona, Schedule
+from .models import Program, Course, DirectorEdicion, Enrollment, Entrenador, Pago, Persona, Schedule
 
 
 def validar_mismo_centro(serializer, objeto, mensaje):
@@ -45,7 +47,7 @@ class InscripcionDePersonaSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Enrollment
-        fields = ['id', 'course', 'course_name', 'nivel', 'start_date', 'status', 'enrollment_date']
+        fields = ['id', 'course', 'course_name', 'nivel', 'start_date', 'status', 'estado_pago', 'enrollment_date']
         read_only_fields = fields
 
 
@@ -163,7 +165,7 @@ class CourseSerializer(serializers.ModelSerializer):
         model = Course
         fields = [
             'id', 'name', 'program', 'nivel', 'tenant', 'start_date', 'end_date',
-            'max_students', 'current_students', 'status', 'instructor', 'director',
+            'max_students', 'current_students', 'valor', 'status', 'instructor', 'director',
             'created_at', 'updated_at',
         ]
         read_only_fields = ['id', 'tenant', 'current_students', 'created_at', 'updated_at']
@@ -192,6 +194,10 @@ class EnrollmentSerializer(serializers.ModelSerializer):
     new_student_celular = serializers.CharField(write_only=True, required=False, allow_blank=True, max_length=30)
     angel_nombre = serializers.CharField(write_only=True, required=False, allow_blank=True, max_length=200)
     angel_celular = serializers.CharField(write_only=True, required=False, allow_blank=True, max_length=30)
+    valor = serializers.IntegerField(min_value=0, required=False)
+    pagado = serializers.IntegerField(read_only=True)
+    saldo = serializers.IntegerField(read_only=True)
+    puede_ingresar = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Enrollment
@@ -199,8 +205,9 @@ class EnrollmentSerializer(serializers.ModelSerializer):
             'id', 'student', 'student_name', 'student_email', 'persona', 'new_student_name',
             'new_student_email', 'new_student_celular', 'angel_nombre', 'angel_celular',
             'course', 'tenant', 'status', 'enrollment_date', 'grade', 'notes',
+            'valor', 'pagado', 'saldo', 'estado_pago', 'puede_ingresar',
         ]
-        read_only_fields = ['id', 'tenant', 'student_name', 'student_email', 'enrollment_date']
+        read_only_fields = ['id', 'tenant', 'student_name', 'student_email', 'enrollment_date', 'estado_pago']
         # La unicidad estudiante + edición se valida en validate(): el estudiante
         # puede no existir todavía y crearse a partir de new_student_email.
         validators = []
@@ -224,6 +231,17 @@ class EnrollmentSerializer(serializers.ModelSerializer):
 
     def validate_course(self, course):
         return validar_mismo_centro(self, course, 'La edición no pertenece a este centro.')
+
+    def validate_valor(self, valor):
+        if self.instance is None or valor == self.instance.valor:
+            return valor
+        user = self.context['request'].user
+        centro = self.context.get('centro')
+        if not (user.es_superadmin or user.tiene_rol(centro, Membresia.Rol.ADMIN_CENTRO)):
+            raise serializers.ValidationError('Solo el administrador del centro cambia el valor de una inscripción.')
+        if valor < self.instance.pagado:
+            raise serializers.ValidationError(f'El valor no puede ser menor a lo ya pagado ({self.instance.pagado}).')
+        return valor
 
     def validate(self, attrs):
         if self.instance is None and not attrs.get('student'):
@@ -252,6 +270,7 @@ class EnrollmentSerializer(serializers.ModelSerializer):
         }
         if validated_data.get('student') is None:
             validated_data['student'] = usuario_por_correo(email, name)
+        validated_data.setdefault('valor', validated_data['course'].valor)
         enrollment = super().create(validated_data)
 
         persona = Persona.de(enrollment.tenant, enrollment.student)
@@ -272,7 +291,48 @@ class EnrollmentSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         for campo in ('new_student_name', 'new_student_email', 'new_student_celular', 'angel_nombre', 'angel_celular'):
             validated_data.pop(campo, None)
-        return super().update(instance, validated_data)
+        enrollment = super().update(instance, validated_data)
+        if 'valor' in validated_data:
+            enrollment.actualizar_estado_pago()
+        return enrollment
+
+
+class PagoSerializer(serializers.ModelSerializer):
+    """Abono registrado por oficina. El valor no puede pasar del saldo de la inscripción."""
+
+    registrado_por = serializers.SerializerMethodField()
+    medio_nombre = serializers.CharField(source='get_medio_display', read_only=True)
+
+    class Meta:
+        model = Pago
+        fields = [
+            'id', 'inscripcion', 'fecha', 'medio', 'medio_nombre', 'valor', 'nota',
+            'registrado_por', 'tenant', 'created_at',
+        ]
+        read_only_fields = ['id', 'tenant', 'registrado_por', 'created_at']
+        extra_kwargs = {'fecha': {'required': False}}
+
+    def get_registrado_por(self, obj):
+        return obj.registrado_por.email if obj.registrado_por else None
+
+    def validate_inscripcion(self, inscripcion):
+        return validar_mismo_centro(self, inscripcion, 'La inscripción no pertenece a este centro.')
+
+    def validate_fecha(self, fecha):
+        if fecha > timezone.now():
+            raise serializers.ValidationError('La fecha del pago no puede ser futura.')
+        return fecha
+
+    def create(self, validated_data):
+        with transaction.atomic():
+            inscripcion = Enrollment.objects.select_for_update().get(pk=validated_data['inscripcion'].pk)
+            if validated_data['valor'] > inscripcion.saldo:
+                raise serializers.ValidationError(
+                    {'valor': f'El pago supera el saldo pendiente ({inscripcion.saldo}).'}
+                )
+            pago = super().create({**validated_data, 'inscripcion': inscripcion})
+            inscripcion.actualizar_estado_pago()
+        return pago
 
 
 class ScheduleSerializer(serializers.ModelSerializer):

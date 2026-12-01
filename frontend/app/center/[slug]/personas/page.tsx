@@ -2,7 +2,7 @@
 
 import { useEffect, useState, FormEvent } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { api, NIVELES, Persona, Tenant } from '@/lib/api'
+import { api, ESTADOS_PAGO, NIVELES, Persona, Tenant } from '@/lib/api'
 import { fecha } from '@/lib/formato'
 import { useSesionRequerida } from '@/lib/useSesion'
 
@@ -213,7 +213,10 @@ export default function CenterPersonas() {
                             <p className="font-medium text-gray-900">{inscripcion.course_name}</p>
                             <p className="text-sm text-gray-500">{NIVELES[inscripcion.nivel] ?? inscripcion.nivel} · inicia {fecha(inscripcion.start_date)}</p>
                           </div>
-                          <span className="text-sm text-gray-600">{estados[inscripcion.status] ?? inscripcion.status}</span>
+                          <div className="text-right text-sm">
+                            <p className="text-gray-600">{estados[inscripcion.status] ?? inscripcion.status}</p>
+                            <p className="text-gray-500">{ESTADOS_PAGO[inscripcion.estado_pago]}</p>
+                          </div>
                         </li>
                       ))}
                     </ul>
