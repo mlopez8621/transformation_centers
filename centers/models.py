@@ -113,6 +113,7 @@ class Course(TenantAwareModel):
     end_date = models.DateTimeField(verbose_name='Fecha de Fin')
     max_students = models.PositiveIntegerField(verbose_name='Máximo de Estudiantes')
     current_students = models.PositiveIntegerField(default=0, verbose_name='Estudiantes Actuales')
+    valor = models.PositiveBigIntegerField(default=0, verbose_name='Valor (COP)')
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='scheduled', verbose_name='Estado')
     instructor = models.ForeignKey(
         User, 
@@ -152,7 +153,12 @@ class Enrollment(TenantAwareModel):
         ('completed', 'Completado'),
         ('dropped', 'Abandonado'),
     ]
-    
+
+    class EstadoPago(models.TextChoices):
+        PENDIENTE = 'PENDIENTE', 'Pendiente'
+        ACUERDO = 'ACUERDO', 'Acuerdo de pago'
+        COMPLETO = 'COMPLETO', 'Pago completo'
+
     student = models.ForeignKey(
         User, 
         on_delete=models.CASCADE, 
@@ -172,7 +178,11 @@ class Enrollment(TenantAwareModel):
         verbose_name='Calificación'
     )
     notes = models.TextField(blank=True, verbose_name='Notas')
-    
+    valor = models.PositiveBigIntegerField(default=0, verbose_name='Valor a pagar (COP)')
+    estado_pago = models.CharField(
+        max_length=10, choices=EstadoPago.choices, default=EstadoPago.PENDIENTE, verbose_name='Estado de pago',
+    )
+
     class Meta:
         verbose_name = 'Inscripción'
         verbose_name_plural = 'Inscripciones'
@@ -181,6 +191,31 @@ class Enrollment(TenantAwareModel):
     
     def __str__(self):
         return f"{self.student.get_full_name()} - {self.course.name}"
+
+    @property
+    def pagado(self):
+        return sum(pago.valor for pago in self.pagos.all())
+
+    @property
+    def saldo(self):
+        return max(self.valor - self.pagado, 0)
+
+    @property
+    def puede_ingresar(self):
+        """Con pago completo o acuerdo de pago la persona pasa al registro de llegada."""
+        return self.estado_pago != self.EstadoPago.PENDIENTE
+
+    def calcular_estado_pago(self):
+        pagado = self.pagado
+        if pagado == 0:
+            return self.EstadoPago.PENDIENTE
+        if pagado < self.valor:
+            return self.EstadoPago.ACUERDO
+        return self.EstadoPago.COMPLETO
+
+    def actualizar_estado_pago(self):
+        self.estado_pago = self.calcular_estado_pago()
+        type(self).objects.filter(pk=self.pk).update(estado_pago=self.estado_pago)
 
 
 class Schedule(TenantAwareModel):
@@ -310,3 +345,33 @@ class Persona(TenantAwareModel):
     def de(cls, tenant, user):
         persona, _ = cls.objects.get_or_create(tenant=tenant, user=user)
         return persona
+
+
+class Pago(TenantAwareModel):
+    """Abono que oficina registra sobre una inscripción. La aplicación no cobra: anota lo ya cobrado."""
+
+    class Medio(models.TextChoices):
+        EFECTIVO = 'EFECTIVO', 'Efectivo'
+        TRANSFERENCIA = 'TRANSFERENCIA', 'Transferencia'
+        DATAFONO = 'DATAFONO', 'Datáfono'
+        OTRO = 'OTRO', 'Otro'
+
+    inscripcion = models.ForeignKey(
+        Enrollment, on_delete=models.PROTECT, related_name='pagos', verbose_name='Inscripción',
+    )
+    fecha = models.DateTimeField(default=timezone.now, verbose_name='Fecha y hora')
+    medio = models.CharField(max_length=15, choices=Medio.choices, verbose_name='Medio')
+    valor = models.PositiveBigIntegerField(validators=[MinValueValidator(1)], verbose_name='Valor (COP)')
+    nota = models.CharField(max_length=255, blank=True, verbose_name='Nota')
+    registrado_por = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, related_name='+', verbose_name='Registrado por',
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Fecha de registro')
+
+    class Meta:
+        verbose_name = 'Pago'
+        verbose_name_plural = 'Pagos'
+        ordering = ['-fecha']
+
+    def __str__(self):
+        return f'{self.inscripcion} · {self.valor}'

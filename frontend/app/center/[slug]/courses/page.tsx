@@ -4,10 +4,10 @@ import { useEffect, useState, FormEvent } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { api, Course, Entrenador, NIVELES, PeriodoDirector, Program, Tenant } from '@/lib/api'
 import { auth } from '@/lib/auth'
-import { fechaHora } from '@/lib/formato'
+import { fechaHora, pesos } from '@/lib/formato'
 import { useSesionRequerida } from '@/lib/useSesion'
 
-const emptyForm = { name: '', program: '', start_date: '', end_date: '', max_students: 20 }
+const emptyForm = { name: '', program: '', start_date: '', end_date: '', max_students: 20, valor: 0 }
 
 export default function CenterCourses() {
   const params = useParams()
@@ -58,6 +58,21 @@ export default function CenterCourses() {
     cargarHistorial(curso).catch(err => setError(err instanceof Error ? err.message : 'No se pudo cargar el historial'))
   }
 
+  const cambiarValor = async (curso: Course) => {
+    const texto = window.prompt(
+      `Nuevo valor de ${curso.name} (pesos). No cambia el valor de quienes ya están inscritos:`,
+      String(curso.valor),
+    )
+    if (texto === null) return
+    setError(null)
+    try {
+      await api.updateCourse(slug, curso.id, { valor: Number(texto.replaceAll(/\D/g, '')) })
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo cambiar el valor')
+    }
+  }
+
   const cambiarDirector = async (curso: Course, entrenador: string) => {
     setError(null)
     try {
@@ -89,6 +104,7 @@ export default function CenterCourses() {
         start_date: form.start_date,
         end_date: form.end_date,
         max_students: Number(form.max_students),
+        valor: Number(form.valor),
         status: 'scheduled',
       })
       setShowForm(false)
@@ -146,7 +162,7 @@ export default function CenterCourses() {
                     {programs.map(program => <option key={program.id} value={program.id}>{program.name}</option>)}
                   </select>
                 </label>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                   <label className="block text-sm font-medium text-gray-700">Fecha y hora de inicio
                     <input required type="datetime-local" value={form.start_date} onChange={e => setForm({ ...form, start_date: e.target.value })} className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2" />
                   </label>
@@ -155,6 +171,9 @@ export default function CenterCourses() {
                   </label>
                   <label className="block text-sm font-medium text-gray-700">Cupo máximo
                     <input required type="number" min={1} value={form.max_students} onChange={e => setForm({ ...form, max_students: Number(e.target.value) })} className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2" />
+                  </label>
+                  <label className="block text-sm font-medium text-gray-700">Valor (pesos)
+                    <input required type="number" min={0} value={form.valor} onChange={e => setForm({ ...form, valor: Number(e.target.value) })} className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2" />
                   </label>
                 </div>
                 <div className="flex gap-3">
@@ -178,6 +197,10 @@ export default function CenterCourses() {
                 {course.nivel && <p className="text-sm text-gray-500">{NIVELES[course.nivel]}</p>}
                 <p className="text-gray-600 mt-2">{fechaHora(course.start_date)} — {fechaHora(course.end_date)}</p>
                 <p className="text-sm text-gray-500 mt-1">{course.current_students}/{course.max_students} estudiantes</p>
+                <p className="text-sm text-gray-700 mt-1">
+                  Valor: {pesos(course.valor)}
+                  {puedeGestionar && <button type="button" onClick={() => void cambiarValor(course)} className="ml-2 text-xs text-blue-600 hover:underline">cambiar</button>}
+                </p>
                 <div className="mt-4 border-t pt-4">
                   <p className="text-sm font-medium text-gray-700">Director</p>
                   {puedeGestionar ? (
