@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 from tenants.models import Membresia
-from .models import Program, Course, Enrollment, Schedule, TransformationCenter
+from .models import Program, Course, Enrollment, Schedule
 
 
 def validar_mismo_centro(serializer, objeto, mensaje):
@@ -18,7 +18,7 @@ class ProgramSerializer(serializers.ModelSerializer):
     class Meta:
         model = Program
         fields = [
-            'id', 'name', 'description', 'program_type', 'duration_hours',
+            'id', 'name', 'nivel', 'description', 'program_type', 'duration_hours',
             'difficulty_level', 'prerequisites', 'is_active', 'tenant',
             'created_at', 'updated_at',
         ]
@@ -28,15 +28,12 @@ class ProgramSerializer(serializers.ModelSerializer):
 class CourseSerializer(serializers.ModelSerializer):
     """Serializer para el modelo Course."""
 
-    center = serializers.PrimaryKeyRelatedField(
-        queryset=TransformationCenter.objects.all(),
-        required=False,
-    )
+    nivel = serializers.CharField(source='program.nivel', read_only=True)
 
     class Meta:
         model = Course
         fields = [
-            'id', 'name', 'program', 'center', 'tenant', 'start_date', 'end_date',
+            'id', 'name', 'program', 'nivel', 'tenant', 'start_date', 'end_date',
             'max_students', 'current_students', 'status', 'instructor',
             'created_at', 'updated_at',
         ]
@@ -44,24 +41,6 @@ class CourseSerializer(serializers.ModelSerializer):
 
     def validate_program(self, program):
         return validar_mismo_centro(self, program, 'El programa no pertenece a este centro.')
-
-    def create(self, validated_data):
-        if not validated_data.get('center'):
-            tenant = validated_data['tenant']
-            center, _ = TransformationCenter.objects.get_or_create(
-                email=tenant.email,
-                defaults={
-                    'name': tenant.name,
-                    'description': tenant.description,
-                    'address': tenant.address,
-                    'city': tenant.city,
-                    'postal_code': '00000',
-                    'phone': tenant.phone,
-                    'capacity': 100,
-                },
-            )
-            validated_data['center'] = center
-        return super().create(validated_data)
 
 
 class EnrollmentSerializer(serializers.ModelSerializer):
