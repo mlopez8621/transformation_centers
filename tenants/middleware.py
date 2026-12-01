@@ -1,43 +1,21 @@
-from django.http import Http404
 from django.utils.deprecation import MiddlewareMixin
 from .models import Tenant
 
 
 class TenantMiddleware(MiddlewareMixin):
-    """Middleware para manejar multi-tenancy basado en subdominios"""
-    
+    """Resuelve el centro de la petición a partir del encabezado `X-Centro` (slug).
+
+    Deja en la request:
+    - `centro_solicitado`: el slug recibido, o None si no llegó el encabezado.
+    - `tenant`: el centro activo con ese slug, o None si no existe.
+
+    Aquí no se valida la membresía: el usuario de la API se autentica después,
+    en la vista (ver `api.centro.CentroViewSet`).
+    """
+
+    HEADER = 'HTTP_X_CENTRO'
+
     def process_request(self, request):
-        # Obtener el subdominio de la request
-        host = request.get_host().split(':')[0]  # Remover puerto si existe
-        
-        # Si es localhost o 127.0.0.1, usar tenant por defecto para desarrollo
-        if host in ['localhost', '127.0.0.1']:
-            try:
-                request.tenant = Tenant.objects.first()
-            except Tenant.DoesNotExist:
-                request.tenant = None
-            return
-        
-        # Extraer subdominio
-        parts = host.split('.')
-        if len(parts) >= 3:  # subdomain.domain.com
-            subdomain = parts[0]
-        elif len(parts) == 2:  # domain.com
-            subdomain = 'www'
-        else:
-            subdomain = 'www'
-        
-        # Buscar tenant por subdominio
-        try:
-            request.tenant = Tenant.objects.get(slug=subdomain, is_active=True)
-        except Tenant.DoesNotExist:
-            # Si no existe el tenant, mostrar página de registro
-            if subdomain == 'www' or subdomain == 'app':
-                request.tenant = None  # Página principal
-            else:
-                raise Http404("Centro no encontrado")
-    
-    def process_view(self, request, view_func, view_args, view_kwargs):
-        # El tenant queda en request.tenant. No se inyecta en view_kwargs:
-        # las vistas de la API y los archivos estáticos no aceptan ese argumento.
-        return None
+        slug = request.META.get(self.HEADER, '').strip()
+        request.centro_solicitado = slug or None
+        request.tenant = Tenant.objects.filter(slug=slug, is_active=True).first() if slug else None
