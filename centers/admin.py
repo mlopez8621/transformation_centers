@@ -1,7 +1,7 @@
 from django.contrib import admin
 from .models import (
-    TransformationCenter, Program, Course, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion, Pago,
-    Persona, Schedule,
+    Asistencia, TransformationCenter, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador,
+    LlamadaInvitacion, Pago, Persona, Schedule,
 )
 
 
@@ -101,3 +101,18 @@ class LlamadaInvitacionAdmin(admin.ModelAdmin):
     list_filter = ('tenant', 'resultado', 'fecha')
     search_fields = ('persona__user__first_name', 'persona__user__last_name', 'persona__celular', 'nota')
     raw_id_fields = ('persona', 'edicion_invitada', 'registrado_por')
+
+
+@admin.register(DiaEdicion)
+class DiaEdicionAdmin(admin.ModelAdmin):
+    list_display = ('course', 'numero', 'fecha', 'bloque')
+    list_filter = ('tenant', 'fecha')
+    search_fields = ('course__name',)
+
+
+@admin.register(Asistencia)
+class AsistenciaAdmin(admin.ModelAdmin):
+    list_display = ('inscripcion', 'dia', 'llego_oficina', 'entro_sala')
+    list_filter = ('tenant', 'dia__fecha')
+    search_fields = ('inscripcion__student__email', 'inscripcion__course__name')
+    raw_id_fields = ('dia', 'inscripcion', 'oficina_por', 'sala_por')

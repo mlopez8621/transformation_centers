@@ -191,6 +191,38 @@ export interface LlamadaInvitacion {
   registrado_por: string | null
 }
 
+export interface DiaEdicion {
+  id: number | string
+  course: number | string
+  course_name: string
+  numero: number
+  fecha: string
+  bloque: number
+}
+
+export interface FilaLlegada {
+  inscripcion: number | string
+  persona: number | string | null
+  nombre: string
+  celular: string
+  estado_pago: EstadoPago
+  puede_ingresar: boolean
+  no_continuo: boolean
+  llego_oficina: string | null
+  oficina_por: string | null
+  entro_sala: string | null
+  sala_por: string | null
+}
+
+export interface Planilla {
+  dia: Omit<DiaEdicion, 'course_name'> & { course_name: string }
+  resumen: { esperados: number; en_oficina: number; en_sala: number; faltaron: number; sin_pago: number }
+  personas: FilaLlegada[]
+  faltaron: FilaLlegada[]
+}
+
+export type MomentoLlegada = 'oficina' | 'sala'
+
 export interface Enrollment {
   id: number | string
   student?: number | string
@@ -277,6 +309,19 @@ export const api = {
     request<Course>(`/courses/${id}/`, enviar('PATCH', data), centro),
   deleteCourse: (centro: string, id: number | string) =>
     request<void>(`/courses/${id}/`, enviar('DELETE'), centro),
+  getDias: (centro: string, curso: number | string) =>
+    request<DiaEdicion[]>(`/courses/${curso}/dias/`, undefined, centro),
+  generarDias: (centro: string, curso: number | string, fechas?: string[]) =>
+    request<DiaEdicion[]>(`/courses/${curso}/dias/`, enviar('POST', fechas ? { fechas } : {}), centro),
+  deleteDia: (centro: string, id: number | string) =>
+    request<void>(`/dias/${id}/`, enviar('DELETE'), centro),
+  getPlanilla: (centro: string, dia: number | string) =>
+    request<Planilla>(`/dias/${dia}/planilla/`, undefined, centro),
+  marcarLlegada: (centro: string, dia: number | string, data: {
+    inscripcion: number | string
+    momento: MomentoLlegada
+    presente: boolean
+  }) => request<Planilla>(`/dias/${dia}/marcar/`, enviar('POST', data), centro),
   asignarDirector: (centro: string, curso: number | string, entrenador: number | string) =>
     request<PeriodoDirector>(`/courses/${curso}/director/`, enviar('POST', { entrenador }), centro),
   quitarDirector: (centro: string, curso: number | string) =>
