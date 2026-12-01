@@ -66,7 +66,8 @@ class AislamientoBase(TestCase):
 
     def datos_programa(self, **extra):
         return {
-            'name': 'Avanzado', 'description': 'Taller avanzado', 'program_type': 'workshop',
+            'name': 'Avanzado', 'nivel': Program.Nivel.AVANZADO,
+            'description': 'Taller avanzado', 'program_type': 'workshop',
             'duration_hours': 30, 'difficulty_level': 2, **extra,
         }
 

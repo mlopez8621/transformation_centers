@@ -48,6 +48,11 @@ class TransformationCenter(models.Model):
 
 class Program(TenantAwareModel):
     """Model for educational programs."""
+
+    class Nivel(models.TextChoices):
+        BASICO = 'BASICO', 'Básico'
+        AVANZADO = 'AVANZADO', 'Avanzado'
+        PL = 'PL', 'Programa de Liderazgo'
     
     PROGRAM_TYPE_CHOICES = [
         ('technical', 'Técnico'),
@@ -58,6 +63,7 @@ class Program(TenantAwareModel):
     ]
     
     name = models.CharField(max_length=200, verbose_name='Nombre')
+    nivel = models.CharField(max_length=10, choices=Nivel.choices, verbose_name='Nivel')
     description = models.TextField(verbose_name='Descripción')
     program_type = models.CharField(
         max_length=20, 
@@ -94,7 +100,13 @@ class Course(TenantAwareModel):
     ]
     
     program = models.ForeignKey(Program, on_delete=models.CASCADE, verbose_name='Programa')
-    center = models.ForeignKey(TransformationCenter, on_delete=models.CASCADE, verbose_name='Centro')
+    center = models.ForeignKey(
+        TransformationCenter,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        verbose_name='Sede (heredado)',
+    )
     name = models.CharField(max_length=200, verbose_name='Nombre del Curso')
     start_date = models.DateTimeField(verbose_name='Fecha de Inicio')
     end_date = models.DateTimeField(verbose_name='Fecha de Fin')
@@ -118,7 +130,7 @@ class Course(TenantAwareModel):
         ordering = ['-start_date']
     
     def __str__(self):
-        return f"{self.name} - {self.center.name}"
+        return f"{self.name} - {self.tenant.name}"
     
     @property
     def is_full(self):

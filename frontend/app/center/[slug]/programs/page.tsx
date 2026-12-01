@@ -2,11 +2,12 @@
 
 import { useState, useEffect, FormEvent } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { api, Program, Tenant } from '@/lib/api'
+import { api, Nivel, NIVELES, Program, Tenant } from '@/lib/api'
 import { useSesionRequerida } from '@/lib/useSesion'
 
 const emptyForm = {
   name: '',
+  nivel: 'BASICO' as Nivel,
   description: '',
   program_type: 'course',
   duration_hours: 40,
@@ -67,6 +68,7 @@ export default function CenterPrograms() {
     setEditingId(program.id)
     setForm({
       name: program.name,
+      nivel: program.nivel,
       description: program.description,
       program_type: program.program_type,
       duration_hours: program.duration_hours,
@@ -151,9 +153,16 @@ export default function CenterPrograms() {
         {showForm && (
           <form onSubmit={handleSubmit} className="mb-8 bg-white rounded-lg shadow p-6 space-y-4">
             <h2 className="text-lg font-semibold text-gray-900">{editingId ? 'Editar programa' : 'Nuevo programa'}</h2>
-            <label className="block text-sm font-medium text-gray-700">Nombre
-              <input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Ej: Básico" className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2" />
-            </label>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <label className="block text-sm font-medium text-gray-700">Nombre
+                <input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Ej: Básico" className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2" />
+              </label>
+              <label className="block text-sm font-medium text-gray-700">Nivel
+                <select required value={form.nivel} onChange={e => setForm({ ...form, nivel: e.target.value as Nivel })} className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2">
+                  {Object.entries(NIVELES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+            </div>
             <label className="block text-sm font-medium text-gray-700">Descripción
               <textarea required value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} placeholder="De qué trata el programa" className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2" />
             </label>
@@ -201,7 +210,9 @@ export default function CenterPrograms() {
                   <span className="bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm">{program.duration_hours} horas</span>
                 </div>
                 <p className="text-gray-600 mb-2">{program.description}</p>
-                <p className="text-sm text-gray-500 mb-4">{typeLabels[program.program_type] || program.program_type}</p>
+                <p className="text-sm text-gray-500 mb-4">
+                  {NIVELES[program.nivel] ?? program.nivel} · {typeLabels[program.program_type] || program.program_type}
+                </p>
                 <div className="flex space-x-2">
                   <button type="button" onClick={() => openEdit(program)} className="bg-blue-600 text-white px-3 py-1 rounded-md hover:bg-blue-700 text-sm">Editar</button>
                   <button type="button" onClick={() => handleDelete(program)} className="bg-red-600 text-white px-3 py-1 rounded-md hover:bg-red-700 text-sm">Eliminar</button>
