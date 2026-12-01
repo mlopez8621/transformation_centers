@@ -198,7 +198,7 @@ export default function CenterDashboard() {
         </div>
 
         {/* Acciones Rápidas */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
           <div className="bg-white rounded-lg shadow p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Gestionar Programas</h3>
             <p className="text-gray-600 mb-4">Crea y administra tus programas de transformación</p>
@@ -232,6 +232,18 @@ export default function CenterDashboard() {
               className="w-full bg-purple-600 text-white py-2 px-4 rounded-md hover:bg-purple-700 transition-colors"
             >
               Ver Estudiantes
+            </button>
+          </div>
+
+          <div className="bg-white rounded-lg shadow p-6">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">Entrenadores</h3>
+            <p className="text-gray-600 mb-4">Directorio de entrenadores para dirigir ediciones</p>
+            <button
+              type="button"
+              onClick={() => router.push(`/center/${slug}/entrenadores`)}
+              className="w-full bg-orange-600 text-white py-2 px-4 rounded-md hover:bg-orange-700 transition-colors"
+            >
+              Ver Entrenadores
             </button>
           </div>
         </div>

@@ -47,6 +47,26 @@ export interface Course {
   max_students: number
   current_students: number
   status: string
+  director?: PeriodoDirector | null
+}
+
+export interface Entrenador {
+  id: number | string
+  nombre: string
+  telefono: string
+  email: string
+  notas: string
+  activo: boolean
+}
+
+export interface PeriodoDirector {
+  id: number | string
+  entrenador: number | string
+  entrenador_nombre: string
+  entrenador_telefono: string
+  desde: string
+  hasta: string | null
+  asignado_por: string | null
 }
 
 export interface Enrollment {
@@ -127,6 +147,20 @@ export const api = {
     request<Course>('/courses/', enviar('POST', data), centro),
   deleteCourse: (centro: string, id: number | string) =>
     request<void>(`/courses/${id}/`, enviar('DELETE'), centro),
+  asignarDirector: (centro: string, curso: number | string, entrenador: number | string) =>
+    request<PeriodoDirector>(`/courses/${curso}/director/`, enviar('POST', { entrenador }), centro),
+  quitarDirector: (centro: string, curso: number | string) =>
+    request<void>(`/courses/${curso}/director/`, enviar('DELETE'), centro),
+  getHistorialDirectores: (centro: string, curso: number | string) =>
+    request<PeriodoDirector[]>(`/courses/${curso}/directores/`, undefined, centro),
+  getEntrenadores: (centro: string, soloActivos = false) =>
+    getList<Entrenador>(`/entrenadores/${soloActivos ? '?activos=1' : ''}`, centro),
+  createEntrenador: (centro: string, data: Partial<Entrenador>) =>
+    request<Entrenador>('/entrenadores/', enviar('POST', data), centro),
+  updateEntrenador: (centro: string, id: number | string, data: Partial<Entrenador>) =>
+    request<Entrenador>(`/entrenadores/${id}/`, enviar('PATCH', data), centro),
+  deleteEntrenador: (centro: string, id: number | string) =>
+    request<void>(`/entrenadores/${id}/`, enviar('DELETE'), centro),
   getEnrollments: (centro?: string) => getList<Enrollment>('/enrollments/', centro),
   createEnrollment: (centro: string, data: {
     course: number | string

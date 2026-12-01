@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 from tenants.models import Membresia
-from .models import Program, Course, Enrollment, Schedule
+from .models import Program, Course, DirectorEdicion, Enrollment, Entrenador, Schedule
 
 
 def validar_mismo_centro(serializer, objeto, mensaje):
@@ -25,22 +25,62 @@ class ProgramSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'tenant', 'created_at', 'updated_at']
 
 
+class EntrenadorSerializer(serializers.ModelSerializer):
+    """Entrada del directorio de entrenadores."""
+
+    class Meta:
+        model = Entrenador
+        fields = ['id', 'nombre', 'telefono', 'email', 'notas', 'activo', 'tenant', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'tenant', 'created_at', 'updated_at']
+
+
+class DirectorEdicionSerializer(serializers.ModelSerializer):
+    """Un periodo de dirección de una edición."""
+
+    entrenador_nombre = serializers.CharField(source='entrenador.nombre', read_only=True)
+    entrenador_telefono = serializers.CharField(source='entrenador.telefono', read_only=True)
+    asignado_por = serializers.SerializerMethodField()
+
+    class Meta:
+        model = DirectorEdicion
+        fields = ['id', 'entrenador', 'entrenador_nombre', 'entrenador_telefono', 'desde', 'hasta', 'asignado_por']
+        read_only_fields = fields
+
+    def get_asignado_por(self, obj):
+        return obj.asignado_por.email if obj.asignado_por else None
+
+
+class AsignarDirectorSerializer(serializers.Serializer):
+    entrenador = serializers.PrimaryKeyRelatedField(queryset=Entrenador.objects.all())
+
+    def validate_entrenador(self, entrenador):
+        validar_mismo_centro(self, entrenador, 'El entrenador no pertenece a este centro.')
+        if not entrenador.activo:
+            raise serializers.ValidationError('El entrenador está inactivo.')
+        return entrenador
+
+
 class CourseSerializer(serializers.ModelSerializer):
     """Serializer para el modelo Course."""
 
     nivel = serializers.CharField(source='program.nivel', read_only=True)
+    director = serializers.SerializerMethodField()
 
     class Meta:
         model = Course
         fields = [
             'id', 'name', 'program', 'nivel', 'tenant', 'start_date', 'end_date',
-            'max_students', 'current_students', 'status', 'instructor',
+            'max_students', 'current_students', 'status', 'instructor', 'director',
             'created_at', 'updated_at',
         ]
         read_only_fields = ['id', 'tenant', 'current_students', 'created_at', 'updated_at']
 
     def validate_program(self, program):
         return validar_mismo_centro(self, program, 'El programa no pertenece a este centro.')
+
+    def get_director(self, obj):
+        vigente = next((d for d in obj.directores.all() if d.hasta is None), None)
+        return DirectorEdicionSerializer(vigente).data if vigente else None
 
 
 class EnrollmentSerializer(serializers.ModelSerializer):
