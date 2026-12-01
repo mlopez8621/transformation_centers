@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import TransformationCenter, Program, Course, Enrollment, Schedule
+from .models import TransformationCenter, Program, Course, DirectorEdicion, Enrollment, Entrenador, Schedule
 
 
 @admin.register(TransformationCenter)
@@ -44,3 +44,18 @@ class ScheduleAdmin(admin.ModelAdmin):
     list_filter = ('day_of_week', 'tenant')
     search_fields = ('course__name', 'classroom')
     ordering = ('day_of_week', 'start_time')
+
+
+@admin.register(Entrenador)
+class EntrenadorAdmin(admin.ModelAdmin):
+    list_display = ('nombre', 'tenant', 'telefono', 'email', 'activo')
+    list_filter = ('tenant', 'activo')
+    search_fields = ('nombre', 'telefono', 'email')
+
+
+@admin.register(DirectorEdicion)
+class DirectorEdicionAdmin(admin.ModelAdmin):
+    list_display = ('course', 'entrenador', 'desde', 'hasta', 'asignado_por')
+    list_filter = ('tenant', 'hasta')
+    search_fields = ('course__name', 'entrenador__nombre')
+    raw_id_fields = ('course', 'entrenador', 'asignado_por')
