@@ -37,7 +37,6 @@ class Command(BaseCommand):
                 'username': 'admin',
                 'first_name': 'Admin',
                 'last_name': 'User',
-                'role': 'admin',
                 'is_staff': True,
                 'is_superuser': True,
             },
@@ -46,7 +45,6 @@ class Command(BaseCommand):
                 'username': 'manager1',
                 'first_name': 'María',
                 'last_name': 'García',
-                'role': 'manager',
                 'phone': '+34 600 123 456',
             },
             {
@@ -54,7 +52,6 @@ class Command(BaseCommand):
                 'username': 'instructor1',
                 'first_name': 'Carlos',
                 'last_name': 'López',
-                'role': 'instructor',
                 'phone': '+34 600 234 567',
             },
             {
@@ -62,7 +59,6 @@ class Command(BaseCommand):
                 'username': 'student1',
                 'first_name': 'Ana',
                 'last_name': 'Martín',
-                'role': 'student',
                 'phone': '+34 600 345 678',
             },
             {
@@ -70,7 +66,6 @@ class Command(BaseCommand):
                 'username': 'student2',
                 'first_name': 'Luis',
                 'last_name': 'Rodríguez',
-                'role': 'student',
                 'phone': '+34 600 456 789',
             },
         ]
@@ -125,7 +120,7 @@ class Command(BaseCommand):
             },
         ]
         
-        manager = User.objects.filter(role='manager').first()
+        manager = User.objects.filter(email='manager1@transformation.com').first()
         
         for center_data in centers_data:
             center, created = TransformationCenter.objects.get_or_create(
@@ -199,7 +194,7 @@ class Command(BaseCommand):
         """Create sample courses."""
         centers = list(TransformationCenter.objects.all())
         programs = list(Program.objects.all())
-        instructor = User.objects.filter(role='instructor').first()
+        instructor = User.objects.filter(email='instructor1@transformation.com').first()
         
         if not centers or not programs or not instructor:
             self.stdout.write('Missing required data (centers, programs, or instructor)')

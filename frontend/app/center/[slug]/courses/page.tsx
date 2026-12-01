@@ -3,6 +3,7 @@
 import { useEffect, useState, FormEvent } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { api, Course, Program, Tenant } from '@/lib/api'
+import { useSesionRequerida } from '@/lib/useSesion'
 
 const emptyForm = { name: '', program: '', start_date: '', end_date: '', max_students: 20 }
 
@@ -10,6 +11,7 @@ export default function CenterCourses() {
   const params = useParams()
   const router = useRouter()
   const slug = params.slug as string
+  const sesion = useSesionRequerida({ slug })
   const [center, setCenter] = useState<Tenant | null>(null)
   const [programs, setPrograms] = useState<Program[]>([])
   const [courses, setCourses] = useState<Course[]>([])
@@ -34,11 +36,11 @@ export default function CenterCourses() {
   }
 
   useEffect(() => {
-    if (!slug) return
+    if (!slug || !sesion) return
     load()
       .catch(err => setError(err instanceof Error ? err.message : 'Error al cargar los datos'))
       .finally(() => setLoading(false))
-  }, [slug])
+  }, [slug, sesion])
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
