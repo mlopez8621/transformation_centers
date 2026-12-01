@@ -2,9 +2,17 @@
 
 import { useEffect, useState, FormEvent } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { api, ESTADOS_PAGO, NIVELES, Persona, Tenant } from '@/lib/api'
+import { api, Course, ESTADOS_PAGO, ETAPAS, MOTIVOS, NIVELES, Persona, Tenant } from '@/lib/api'
+import { auth } from '@/lib/auth'
 import { fecha } from '@/lib/formato'
 import { useSesionRequerida } from '@/lib/useSesion'
+import LlamadasInvitacion from '@/components/LlamadasInvitacion'
+
+const coloresEtapa = {
+  ESTUDIANTE: 'bg-green-100 text-green-800',
+  PROSPECTO: 'bg-amber-100 text-amber-800',
+  EGRESADO: 'bg-blue-100 text-blue-800',
+}
 
 const emptyForm = {
   nombre: '',
@@ -39,8 +47,12 @@ export default function CenterPersonas() {
   const router = useRouter()
   const slug = params.slug as string
   const sesion = useSesionRequerida({ slug })
+  const esAdmin = Boolean(
+    sesion && (sesion.usuario.es_superadmin || auth.tieneRol(sesion, slug, ['ADMIN_CENTRO']))
+  )
 
   const [center, setCenter] = useState<Tenant | null>(null)
+  const [ediciones, setEdiciones] = useState<Course[]>([])
   const [personas, setPersonas] = useState<Persona[]>([])
   const [texto, setTexto] = useState('')
   const [seleccionada, setSeleccionada] = useState<Persona | null>(null)
@@ -66,10 +78,11 @@ export default function CenterPersonas() {
   useEffect(() => {
     if (!slug || !sesion) return
     const cargar = async () => {
-      const [tenants, lista] = await Promise.all([api.getTenants(), buscar('')])
+      const [tenants, lista, cursos] = await Promise.all([api.getTenants(), buscar(''), api.getCourses(slug)])
       const centerData = tenants.find(t => t.slug === slug)
       if (!centerData) throw new Error('Centro no encontrado')
       setCenter(centerData)
+      setEdiciones(cursos)
       const id = new URLSearchParams(window.location.search).get('id')
       const inicial = lista.find(p => String(p.id) === id)
       if (inicial) seleccionar(inicial)
@@ -145,7 +158,10 @@ export default function CenterPersonas() {
                     onClick={() => seleccionar(persona)}
                     className={`w-full text-left px-4 py-3 hover:bg-gray-50 ${seleccionada?.id === persona.id ? 'bg-teal-50' : ''}`}
                   >
-                    <p className="font-medium text-gray-900">{persona.nombre}</p>
+                    <p className="font-medium text-gray-900">
+                      {persona.nombre}
+                      <span className={`ml-2 inline-flex px-2 py-0.5 text-xs rounded-full ${coloresEtapa[persona.camino.etapa]}`}>{ETAPAS[persona.camino.etapa]}</span>
+                    </p>
                     <p className="text-sm text-gray-500">{persona.celular || persona.email}</p>
                     <p className="text-xs text-gray-400">
                       {persona.inscripciones.length === 0
@@ -202,7 +218,12 @@ export default function CenterPersonas() {
 
               {seleccionada && (
                 <div className="bg-white rounded-lg shadow p-6">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Recorrido en el centro</h3>
+                  <h3 className="text-lg font-semibold text-gray-900 mb-1">Recorrido en el centro</h3>
+                  <p className="text-sm text-gray-600 mb-4">
+                    <span className={`inline-flex px-2 py-0.5 text-xs rounded-full ${coloresEtapa[seleccionada.camino.etapa]}`}>{ETAPAS[seleccionada.camino.etapa]}</span>
+                    {seleccionada.camino.motivo && ` · ${MOTIVOS[seleccionada.camino.motivo]}`}
+                    {seleccionada.camino.siguiente_nivel && ` · invitar a ${NIVELES[seleccionada.camino.siguiente_nivel]}`}
+                  </p>
                   {seleccionada.inscripciones.length === 0 ? (
                     <p className="text-gray-500 text-sm">Todavía no se ha inscrito en ninguna edición.</p>
                   ) : (
@@ -221,6 +242,19 @@ export default function CenterPersonas() {
                       ))}
                     </ul>
                   )}
+                </div>
+              )}
+
+              {seleccionada && (
+                <div className="bg-white rounded-lg shadow p-6">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Llamadas de invitación</h3>
+                  <LlamadasInvitacion
+                    centro={slug}
+                    persona={seleccionada.id}
+                    ediciones={ediciones}
+                    usuarioEmail={sesion?.usuario.email}
+                    puedeEliminarTodas={esAdmin}
+                  />
                 </div>
               )}
             </div>

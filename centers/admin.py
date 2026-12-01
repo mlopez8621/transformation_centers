@@ -1,6 +1,7 @@
 from django.contrib import admin
 from .models import (
-    TransformationCenter, Program, Course, DirectorEdicion, Enrollment, Entrenador, Pago, Persona, Schedule,
+    TransformationCenter, Program, Course, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion, Pago,
+    Persona, Schedule,
 )
 
 
@@ -92,3 +93,11 @@ class PagoAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(LlamadaInvitacion)
+class LlamadaInvitacionAdmin(admin.ModelAdmin):
+    list_display = ('persona', 'fecha', 'resultado', 'edicion_invitada', 'registrado_por')
+    list_filter = ('tenant', 'resultado', 'fecha')
+    search_fields = ('persona__user__first_name', 'persona__user__last_name', 'persona__celular', 'nota')
+    raw_id_fields = ('persona', 'edicion_invitada', 'registrado_por')

@@ -119,9 +119,77 @@ export interface Persona {
   angel_nombre: string
   angel_celular: string
   inscripciones: InscripcionDePersona[]
+  camino: Camino
 }
 
-export type DatosPersona = Partial<Omit<Persona, 'id' | 'inscripciones'>>
+export type DatosPersona = Partial<Omit<Persona, 'id' | 'inscripciones' | 'camino'>>
+
+export type Etapa = 'ESTUDIANTE' | 'PROSPECTO' | 'EGRESADO'
+
+export const ETAPAS: Record<Etapa, string> = {
+  ESTUDIANTE: 'Estudiante',
+  PROSPECTO: 'Prospecto',
+  EGRESADO: 'Egresado',
+}
+
+export type Motivo = 'SIN_INSCRIPCION' | 'NO_CONTINUO' | 'NO_SIGUIENTE' | 'SIN_PAGO'
+
+export const MOTIVOS: Record<Motivo, string> = {
+  SIN_INSCRIPCION: 'Registrada sin inscripción',
+  NO_CONTINUO: 'No continuó el entrenamiento',
+  NO_SIGUIENTE: 'No se inscribió en el siguiente',
+  SIN_PAGO: 'Inscrita sin pago',
+}
+
+export interface ResumenInscripcion {
+  id: number | string
+  course: number | string
+  course_name: string
+  nivel: Nivel
+  end_date: string
+  status: string
+}
+
+export interface Camino {
+  etapa: Etapa
+  motivo: Motivo | null
+  ultima: ResumenInscripcion | null
+  actual: ResumenInscripcion | null
+  siguiente_nivel: Nivel | null
+  inscripcion_sin_pago: ResumenInscripcion | null
+}
+
+export interface Prospecto extends Camino {
+  persona: number | string
+  nombre: string
+  email: string
+  celular: string
+  angel_nombre: string
+  llamadas: number
+  ultima_llamada: { fecha: string; resultado: ResultadoLlamada; resultado_nombre: string } | null
+}
+
+export type ResultadoLlamada = 'INTERESADO' | 'VOLVER_A_LLAMAR' | 'NO_CONTESTA' | 'NO_INTERESADO' | 'NUMERO_EQUIVOCADO'
+
+export const RESULTADOS_LLAMADA: Record<ResultadoLlamada, string> = {
+  INTERESADO: 'Interesado',
+  VOLVER_A_LLAMAR: 'Volver a llamar',
+  NO_CONTESTA: 'No contesta',
+  NO_INTERESADO: 'No le interesa',
+  NUMERO_EQUIVOCADO: 'Número equivocado',
+}
+
+export interface LlamadaInvitacion {
+  id: number | string
+  persona: number | string
+  fecha: string
+  resultado: ResultadoLlamada
+  resultado_nombre: string
+  edicion_invitada: number | string | null
+  edicion_invitada_nombre: string | null
+  nota: string
+  registrado_por: string | null
+}
 
 export interface Enrollment {
   id: number | string
@@ -246,6 +314,25 @@ export const api = {
   }) => request<Pago>('/pagos/', enviar('POST', data), centro),
   deletePago: (centro: string, id: number | string) =>
     request<void>(`/pagos/${id}/`, enviar('DELETE'), centro),
+  getProspectos: (centro: string, filtros: { nivel?: string; sin_llamar?: boolean; q?: string } = {}) => {
+    const query = new URLSearchParams()
+    if (filtros.nivel) query.set('nivel', filtros.nivel)
+    if (filtros.sin_llamar) query.set('sin_llamar', '1')
+    if (filtros.q) query.set('q', filtros.q)
+    const texto = query.toString()
+    return getList<Prospecto>(`/prospectos/${texto ? `?${texto}` : ''}`, centro)
+  },
+  getLlamadasInvitacion: (centro: string, persona: number | string) =>
+    getList<LlamadaInvitacion>(`/llamadas-invitacion/?persona=${persona}`, centro),
+  createLlamadaInvitacion: (centro: string, data: {
+    persona: number | string
+    resultado: ResultadoLlamada
+    edicion_invitada?: number | string | null
+    fecha?: string
+    nota?: string
+  }) => request<LlamadaInvitacion>('/llamadas-invitacion/', enviar('POST', data), centro),
+  deleteLlamadaInvitacion: (centro: string, id: number | string) =>
+    request<void>(`/llamadas-invitacion/${id}/`, enviar('DELETE'), centro),
   getPersonas: (centro: string, texto = '') =>
     getList<Persona>(`/personas/${texto ? `?q=${encodeURIComponent(texto)}` : ''}`, centro),
   createPersona: (centro: string, data: DatosPersona) =>

@@ -100,6 +100,21 @@ export default function CenterStudents() {
     }
   }
 
+  const marcarContinuidad = async (enrollment: Enrollment) => {
+    const abandono = enrollment.status !== 'dropped'
+    const pregunta = abandono
+      ? `¿Marcar que ${enrollment.student_name} no continuó? Pasará a prospectos.`
+      : `¿Marcar que ${enrollment.student_name} sí continúa?`
+    if (!window.confirm(pregunta)) return
+    setError(null)
+    try {
+      await api.updateEnrollment(slug, enrollment.id, { status: abandono ? 'dropped' : 'approved' })
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo actualizar la inscripción')
+    }
+  }
+
   const quitar = async (enrollment: Enrollment) => {
     if (!window.confirm(`¿Quitar la inscripción de ${enrollment.student_name}?`)) return
     setError(null)
@@ -204,6 +219,9 @@ export default function CenterStudents() {
                   </p>
                 </div>
                 <div className="text-right space-y-1">
+                  {enrollment.status === 'dropped' && (
+                    <span className="mr-2 inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-gray-200 text-gray-700">No continuó</span>
+                  )}
                   <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${coloresEstado[enrollment.estado_pago]}`}>
                     {ESTADOS_PAGO[enrollment.estado_pago]}
                   </span>
@@ -215,6 +233,9 @@ export default function CenterStudents() {
                   <div className="space-x-3">
                     <button type="button" onClick={() => setAbierta(abierta === enrollment.id ? null : enrollment.id)} className="text-sm text-purple-600 hover:underline">
                       {abierta === enrollment.id ? 'Ocultar pagos' : 'Pagos'}
+                    </button>
+                    <button type="button" onClick={() => void marcarContinuidad(enrollment)} className="text-sm text-amber-700 hover:underline">
+                      {enrollment.status === 'dropped' ? 'Sí continúa' : 'No continuó'}
                     </button>
                     <button type="button" onClick={() => void quitar(enrollment)} className="text-sm text-red-600 hover:text-red-800">Quitar</button>
                   </div>
