@@ -1,16 +1,20 @@
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action, api_view, permission_classes
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import MethodNotAllowed, PermissionDenied
 from rest_framework.response import Response
 from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.http import JsonResponse
 from tenants.models import Tenant
-from centers.models import Program, Course, DirectorEdicion, Enrollment, Entrenador, Pago, Persona
+from centers.camino import Etapa, camino_de
+from centers.models import (
+    Program, Course, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion, Pago, Persona,
+)
 from tenants.serializers import TenantSerializer
 from centers.serializers import (
     AsignarDirectorSerializer, CourseSerializer, DirectorEdicionSerializer, EnrollmentSerializer,
-    EntrenadorSerializer, PagoSerializer, PersonaSerializer, ProgramSerializer,
+    EntrenadorSerializer, LlamadaInvitacionSerializer, PagoSerializer, PersonaSerializer, ProgramSerializer,
+    datos_prospecto,
 )
 from .centro import CentroViewSet, PermisoTenant, Rol
 
@@ -34,6 +38,8 @@ def api_root(request):
             'entrenadores': '/api/entrenadores/',
             'personas': '/api/personas/',
             'pagos': '/api/pagos/',
+            'prospectos': '/api/prospectos/',
+            'llamadas_invitacion': '/api/llamadas-invitacion/',
         }
     })
 
@@ -117,6 +123,74 @@ class SimpleEnrollmentViewSet(CentroViewSet):
         if params.get('estado_pago'):
             queryset = queryset.filter(estado_pago=params['estado_pago'])
         return queryset
+
+
+class ProspectoViewSet(CentroViewSet):
+    """Personas que pudieron seguir el camino y no se inscribieron, o no continuaron.
+
+    Primero quienes nunca se han llamado y luego los de última llamada más antigua.
+    """
+    queryset = Persona.objects.select_related('user').prefetch_related(
+        Prefetch('user__enrollments', queryset=Enrollment.objects.select_related('course__program')),
+        Prefetch('llamadas_invitacion', queryset=LlamadaInvitacion.objects.order_by('-fecha')),
+    )
+    http_method_names = ['get', 'head', 'options']
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        texto = self.request.query_params.get('q', '').strip()
+        if texto:
+            queryset = queryset.filter(
+                Q(user__first_name__icontains=texto) | Q(user__last_name__icontains=texto)
+                | Q(user__email__icontains=texto) | Q(celular__icontains=texto)
+            )
+        return queryset
+
+    def list(self, request, *args, **kwargs):
+        params = request.query_params
+        filas = []
+        for persona in self.get_queryset():
+            camino = camino_de(persona)
+            if camino.etapa != Etapa.PROSPECTO:
+                continue
+            if params.get('nivel') and camino.siguiente_nivel != params['nivel']:
+                continue
+            if params.get('motivo') and camino.motivo != params['motivo']:
+                continue
+            fila = datos_prospecto(persona, camino)
+            if params.get('sin_llamar') in ('1', 'true') and fila['llamadas']:
+                continue
+            filas.append(fila)
+
+        filas.sort(key=lambda f: (f['ultima_llamada'] is not None, f['ultima_llamada'] and f['ultima_llamada']['fecha']))
+        pagina = self.paginate_queryset(filas)
+        return self.get_paginated_response(pagina)
+
+    def retrieve(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)
+
+
+class LlamadaInvitacionViewSet(CentroViewSet):
+    """Llamadas de invitación a prospectos. Las anotan el administrador y registro."""
+    queryset = LlamadaInvitacion.objects.select_related('registrado_por', 'edicion_invitada')
+    serializer_class = LlamadaInvitacionSerializer
+    roles_escritura = (Rol.ADMIN_CENTRO, Rol.REGISTRO)
+    http_method_names = ['get', 'post', 'delete', 'head', 'options']
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        persona = self.request.query_params.get('persona')
+        return queryset.filter(persona_id=persona) if persona else queryset
+
+    def perform_create(self, serializer):
+        serializer.save(tenant=self.centro, registrado_por=self.request.user)
+
+    def perform_destroy(self, instance):
+        user = self.request.user
+        propia = instance.registrado_por_id == user.id
+        if not (propia or user.es_superadmin or user.tiene_rol(self.centro, Rol.ADMIN_CENTRO)):
+            raise PermissionDenied('Solo quien la anotó o el administrador del centro elimina la llamada.')
+        instance.delete()
 
 
 class PagoViewSet(CentroViewSet):

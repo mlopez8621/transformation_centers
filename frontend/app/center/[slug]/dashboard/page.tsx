@@ -248,6 +248,18 @@ export default function CenterDashboard() {
           </div>
 
           <div className="bg-white rounded-lg shadow p-6">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">Prospectos</h3>
+            <p className="text-gray-600 mb-4">Quienes no siguieron: llamarlos e invitarlos al próximo taller</p>
+            <button
+              type="button"
+              onClick={() => router.push(`/center/${slug}/prospectos`)}
+              className="w-full bg-amber-600 text-white py-2 px-4 rounded-md hover:bg-amber-700 transition-colors"
+            >
+              Ver Prospectos
+            </button>
+          </div>
+
+          <div className="bg-white rounded-lg shadow p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Entrenadores</h3>
             <p className="text-gray-600 mb-4">Directorio de entrenadores para dirigir ediciones</p>
             <button
