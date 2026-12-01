@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 from tenants.models import Membresia
-from .models import Program, Course, DirectorEdicion, Enrollment, Entrenador, Schedule
+from .models import Program, Course, DirectorEdicion, Enrollment, Entrenador, Persona, Schedule
 
 
 def validar_mismo_centro(serializer, objeto, mensaje):
@@ -10,6 +10,99 @@ def validar_mismo_centro(serializer, objeto, mensaje):
     if centro is not None and objeto.tenant_id != centro.id:
         raise serializers.ValidationError(mensaje)
     return objeto
+
+
+def validar_angel(nombre, celular):
+    """El ángel se guarda completo: nombre y celular, o ninguno de los dos."""
+    if nombre and not celular:
+        raise serializers.ValidationError({'angel_celular': 'Indica el celular del ángel.'})
+    if celular and not nombre:
+        raise serializers.ValidationError({'angel_nombre': 'Indica el nombre del ángel.'})
+
+
+def separar_nombre(nombre):
+    partes = (nombre or '').split()
+    return (partes[0] if partes else ''), ' '.join(partes[1:])
+
+
+def usuario_por_correo(email, nombre=''):
+    """Busca al usuario por correo, sin distinguir mayúsculas, o lo crea sin clave."""
+    User = get_user_model()
+    user = User.objects.filter(email__iexact=email).first()
+    if user is not None:
+        return user
+    first_name, last_name = separar_nombre(nombre)
+    user = User(username=email, email=email, first_name=first_name, last_name=last_name)
+    user.set_unusable_password()
+    user.save()
+    return user
+
+
+class InscripcionDePersonaSerializer(serializers.ModelSerializer):
+    course_name = serializers.CharField(source='course.name', read_only=True)
+    nivel = serializers.CharField(source='course.program.nivel', read_only=True)
+    start_date = serializers.DateTimeField(source='course.start_date', read_only=True)
+
+    class Meta:
+        model = Enrollment
+        fields = ['id', 'course', 'course_name', 'nivel', 'start_date', 'status', 'enrollment_date']
+        read_only_fields = fields
+
+
+class PersonaSerializer(serializers.ModelSerializer):
+    """Ficha de la persona en el centro, con su recorrido de inscripciones."""
+
+    nombre = serializers.CharField(max_length=300, write_only=True)
+    email = serializers.EmailField(write_only=True)
+    inscripciones = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Persona
+        fields = [
+            'id', 'nombre', 'email', 'celular', 'documento', 'notas',
+            'angel_nombre', 'angel_celular', 'inscripciones', 'tenant', 'created_at', 'updated_at',
+        ]
+        read_only_fields = ['id', 'tenant', 'created_at', 'updated_at']
+        extra_kwargs = {'celular': {'required': True, 'allow_blank': False}}
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data['nombre'] = instance.user.get_full_name() or instance.user.email
+        data['email'] = instance.user.email
+        return data
+
+    def get_inscripciones(self, obj):
+        inscripciones = [e for e in obj.user.enrollments.all() if e.tenant_id == obj.tenant_id]
+        return InscripcionDePersonaSerializer(inscripciones, many=True).data
+
+    def validate_email(self, email):
+        if self.instance is not None and email.lower() != self.instance.user.email.lower():
+            raise serializers.ValidationError('El correo no se puede cambiar.')
+        return email
+
+    def validate(self, attrs):
+        validar_angel(
+            attrs.get('angel_nombre', getattr(self.instance, 'angel_nombre', '')),
+            attrs.get('angel_celular', getattr(self.instance, 'angel_celular', '')),
+        )
+        if self.instance is None:
+            centro = self.context.get('centro')
+            if Persona.objects.filter(tenant=centro, user__email__iexact=attrs['email']).exists():
+                raise serializers.ValidationError({'email': 'Ya hay una persona con ese correo en este centro.'})
+        return attrs
+
+    def create(self, validated_data):
+        nombre = validated_data.pop('nombre')
+        user = usuario_por_correo(validated_data.pop('email'), nombre)
+        return super().create({**validated_data, 'user': user})
+
+    def update(self, instance, validated_data):
+        validated_data.pop('email', None)
+        nombre = validated_data.pop('nombre', None)
+        if nombre is not None:
+            instance.user.first_name, instance.user.last_name = separar_nombre(nombre)
+            instance.user.save(update_fields=['first_name', 'last_name'])
+        return super().update(instance, validated_data)
 
 
 class ProgramSerializer(serializers.ModelSerializer):
@@ -93,15 +186,19 @@ class EnrollmentSerializer(serializers.ModelSerializer):
     )
     student_name = serializers.SerializerMethodField()
     student_email = serializers.SerializerMethodField()
+    persona = serializers.SerializerMethodField()
     new_student_name = serializers.CharField(write_only=True, required=False, allow_blank=True)
     new_student_email = serializers.EmailField(write_only=True, required=False)
+    new_student_celular = serializers.CharField(write_only=True, required=False, allow_blank=True, max_length=30)
+    angel_nombre = serializers.CharField(write_only=True, required=False, allow_blank=True, max_length=200)
+    angel_celular = serializers.CharField(write_only=True, required=False, allow_blank=True, max_length=30)
 
     class Meta:
         model = Enrollment
         fields = [
-            'id', 'student', 'student_name', 'student_email', 'new_student_name',
-            'new_student_email', 'course', 'tenant', 'status', 'enrollment_date',
-            'grade', 'notes',
+            'id', 'student', 'student_name', 'student_email', 'persona', 'new_student_name',
+            'new_student_email', 'new_student_celular', 'angel_nombre', 'angel_celular',
+            'course', 'tenant', 'status', 'enrollment_date', 'grade', 'notes',
         ]
         read_only_fields = ['id', 'tenant', 'student_name', 'student_email', 'enrollment_date']
         # La unicidad estudiante + edición se valida en validate(): el estudiante
@@ -113,6 +210,17 @@ class EnrollmentSerializer(serializers.ModelSerializer):
 
     def get_student_email(self, obj):
         return obj.student.email
+
+    def get_persona(self, obj):
+        persona = next((p for p in obj.student.personas.all() if p.tenant_id == obj.tenant_id), None)
+        if persona is None:
+            return None
+        return {
+            'id': persona.id,
+            'celular': persona.celular,
+            'angel_nombre': persona.angel_nombre,
+            'angel_celular': persona.angel_celular,
+        }
 
     def validate_course(self, course):
         return validar_mismo_centro(self, course, 'La edición no pertenece a este centro.')
@@ -131,26 +239,28 @@ class EnrollmentSerializer(serializers.ModelSerializer):
             repetida = repetida.exclude(pk=self.instance.pk)
         if student is not None and repetida.exists():
             raise serializers.ValidationError({'course': 'El estudiante ya está inscrito en esta edición.'})
+        validar_angel(attrs.get('angel_nombre'), attrs.get('angel_celular'))
         return attrs
-
-    def _student_from_email(self, name, email):
-        parts = (name or '').split()
-        user = get_user_model()(
-            username=email,
-            email=email,
-            first_name=parts[0] if parts else '',
-            last_name=' '.join(parts[1:]),
-        )
-        user.set_unusable_password()
-        user.save()
-        return user
 
     def create(self, validated_data):
         name = validated_data.pop('new_student_name', '')
         email = validated_data.pop('new_student_email', None)
+        celular = validated_data.pop('new_student_celular', '')
+        angel = {
+            'angel_nombre': validated_data.pop('angel_nombre', ''),
+            'angel_celular': validated_data.pop('angel_celular', ''),
+        }
         if validated_data.get('student') is None:
-            validated_data['student'] = self._student_from_email(name, email)
+            validated_data['student'] = usuario_por_correo(email, name)
         enrollment = super().create(validated_data)
+
+        persona = Persona.de(enrollment.tenant, enrollment.student)
+        cambios = {'celular': celular} if celular else {}
+        if angel['angel_nombre']:
+            cambios.update(angel)
+        if cambios:
+            Persona.objects.filter(pk=persona.pk).update(**cambios)
+
         if not enrollment.student.is_superuser:
             Membresia.objects.get_or_create(
                 tenant=enrollment.tenant,
@@ -158,6 +268,11 @@ class EnrollmentSerializer(serializers.ModelSerializer):
                 role=Membresia.Rol.ESTUDIANTE,
             )
         return enrollment
+
+    def update(self, instance, validated_data):
+        for campo in ('new_student_name', 'new_student_email', 'new_student_celular', 'angel_nombre', 'angel_celular'):
+            validated_data.pop(campo, None)
+        return super().update(instance, validated_data)
 
 
 class ScheduleSerializer(serializers.ModelSerializer):

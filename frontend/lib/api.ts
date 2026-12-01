@@ -69,11 +69,36 @@ export interface PeriodoDirector {
   asignado_por: string | null
 }
 
+export interface InscripcionDePersona {
+  id: number | string
+  course: number | string
+  course_name: string
+  nivel: Nivel
+  start_date: string
+  status: string
+  enrollment_date: string
+}
+
+export interface Persona {
+  id: number | string
+  nombre: string
+  email: string
+  celular: string
+  documento: string
+  notas: string
+  angel_nombre: string
+  angel_celular: string
+  inscripciones: InscripcionDePersona[]
+}
+
+export type DatosPersona = Partial<Omit<Persona, 'id' | 'inscripciones'>>
+
 export interface Enrollment {
   id: number | string
   student?: number | string
   student_name: string
   student_email: string
+  persona?: Pick<Persona, 'id' | 'celular' | 'angel_nombre' | 'angel_celular'> | null
   course: number | string
   tenant: string | number
   status: string
@@ -166,7 +191,16 @@ export const api = {
     course: number | string
     new_student_name: string
     new_student_email: string
+    new_student_celular?: string
+    angel_nombre?: string
+    angel_celular?: string
   }) => request<Enrollment>('/enrollments/', enviar('POST', data), centro),
+  getPersonas: (centro: string, texto = '') =>
+    getList<Persona>(`/personas/${texto ? `?q=${encodeURIComponent(texto)}` : ''}`, centro),
+  createPersona: (centro: string, data: DatosPersona) =>
+    request<Persona>('/personas/', enviar('POST', data), centro),
+  updatePersona: (centro: string, id: number | string, data: DatosPersona) =>
+    request<Persona>(`/personas/${id}/`, enviar('PATCH', data), centro),
   deleteEnrollment: (centro: string, id: number | string) =>
     request<void>(`/enrollments/${id}/`, enviar('DELETE'), centro),
 }
