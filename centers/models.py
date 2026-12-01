@@ -406,3 +406,61 @@ class LlamadaInvitacion(TenantAwareModel):
 
     def __str__(self):
         return f'{self.persona} · {self.get_resultado_display()}'
+
+
+class DiaEdicion(TenantAwareModel):
+    """Un día de una edición. `bloque` agrupa días seguidos: en PL, cada fin de semana."""
+
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='dias', verbose_name='Edición')
+    numero = models.PositiveSmallIntegerField(verbose_name='Día')
+    fecha = models.DateField(verbose_name='Fecha')
+    bloque = models.PositiveSmallIntegerField(default=1, verbose_name='Bloque (fin de semana)')
+
+    class Meta:
+        verbose_name = 'Día de edición'
+        verbose_name_plural = 'Días de edición'
+        ordering = ['course', 'fecha']
+        constraints = [
+            models.UniqueConstraint(fields=['course', 'fecha'], name='dia_unico_por_fecha'),
+        ]
+
+    def __str__(self):
+        return f'{self.course.name} · día {self.numero}'
+
+    @classmethod
+    def renumerar(cls, course):
+        """Numera los días en orden de fecha y agrupa en bloques los que van seguidos."""
+        anterior = None
+        bloque = 0
+        for numero, dia in enumerate(cls.objects.filter(course=course).order_by('fecha'), start=1):
+            if anterior is None or (dia.fecha - anterior).days > 1:
+                bloque += 1
+            cls.objects.filter(pk=dia.pk).update(numero=numero, bloque=bloque)
+            anterior = dia.fecha
+
+
+class Asistencia(TenantAwareModel):
+    """Los dos momentos de llegada de una persona en un día: oficina y sala."""
+
+    dia = models.ForeignKey(DiaEdicion, on_delete=models.PROTECT, related_name='asistencias', verbose_name='Día')
+    inscripcion = models.ForeignKey(
+        Enrollment, on_delete=models.CASCADE, related_name='asistencias', verbose_name='Inscripción',
+    )
+    llego_oficina = models.DateTimeField(null=True, blank=True, verbose_name='Llegó a la oficina')
+    oficina_por = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+', verbose_name='Oficina marcada por',
+    )
+    entro_sala = models.DateTimeField(null=True, blank=True, verbose_name='Entró a la sala')
+    sala_por = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+', verbose_name='Sala marcada por',
+    )
+
+    class Meta:
+        verbose_name = 'Asistencia'
+        verbose_name_plural = 'Asistencias'
+        constraints = [
+            models.UniqueConstraint(fields=['dia', 'inscripcion'], name='asistencia_unica_por_dia'),
+        ]
+
+    def __str__(self):
+        return f'{self.inscripcion} · {self.dia}'
