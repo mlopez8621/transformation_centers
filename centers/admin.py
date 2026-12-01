@@ -13,17 +13,17 @@ class TransformationCenterAdmin(admin.ModelAdmin):
 
 @admin.register(Program)
 class ProgramAdmin(admin.ModelAdmin):
-    list_display = ('name', 'program_type', 'duration_hours', 'difficulty_level', 'is_active', 'created_at')
-    list_filter = ('program_type', 'difficulty_level', 'is_active', 'created_at')
+    list_display = ('name', 'tenant', 'nivel', 'program_type', 'duration_hours', 'difficulty_level', 'is_active')
+    list_filter = ('tenant', 'nivel', 'program_type', 'is_active', 'created_at')
     search_fields = ('name', 'description')
     ordering = ('name',)
 
 
 @admin.register(Course)
 class CourseAdmin(admin.ModelAdmin):
-    list_display = ('name', 'program', 'center', 'instructor', 'start_date', 'status', 'current_students', 'max_students')
-    list_filter = ('status', 'start_date', 'program__program_type', 'center')
-    search_fields = ('name', 'program__name', 'center__name', 'instructor__first_name', 'instructor__last_name')
+    list_display = ('name', 'tenant', 'program', 'instructor', 'start_date', 'status', 'current_students', 'max_students')
+    list_filter = ('tenant', 'status', 'start_date', 'program__nivel')
+    search_fields = ('name', 'program__name', 'tenant__name', 'instructor__first_name', 'instructor__last_name')
     ordering = ('-start_date',)
     raw_id_fields = ('instructor',)
     date_hierarchy = 'start_date'
@@ -32,7 +32,7 @@ class CourseAdmin(admin.ModelAdmin):
 @admin.register(Enrollment)
 class EnrollmentAdmin(admin.ModelAdmin):
     list_display = ('student', 'course', 'status', 'enrollment_date', 'grade')
-    list_filter = ('status', 'enrollment_date', 'course__program__program_type')
+    list_filter = ('tenant', 'status', 'enrollment_date', 'course__program__nivel')
     search_fields = ('student__first_name', 'student__last_name', 'course__name')
     ordering = ('-enrollment_date',)
     raw_id_fields = ('student', 'course')
@@ -41,6 +41,6 @@ class EnrollmentAdmin(admin.ModelAdmin):
 @admin.register(Schedule)
 class ScheduleAdmin(admin.ModelAdmin):
     list_display = ('course', 'day_of_week', 'start_time', 'end_time', 'classroom')
-    list_filter = ('day_of_week', 'course__center')
+    list_filter = ('day_of_week', 'tenant')
     search_fields = ('course__name', 'classroom')
     ordering = ('day_of_week', 'start_time')

@@ -2,7 +2,8 @@
 
 import { useEffect, useState, FormEvent } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { api, Course, Program, Tenant } from '@/lib/api'
+import { api, Course, NIVELES, Program, Tenant } from '@/lib/api'
+import { fechaHora } from '@/lib/formato'
 import { useSesionRequerida } from '@/lib/useSesion'
 
 const emptyForm = { name: '', program: '', start_date: '', end_date: '', max_students: 20 }
@@ -140,7 +141,8 @@ export default function CenterCourses() {
             {courses.map(course => (
               <div key={course.id} className="bg-white rounded-lg shadow p-6">
                 <h3 className="text-xl font-semibold text-gray-900">{course.name}</h3>
-                <p className="text-gray-600 mt-2">{new Date(course.start_date).toLocaleString('es-ES')} — {new Date(course.end_date).toLocaleString('es-ES')}</p>
+                {course.nivel && <p className="text-sm text-gray-500">{NIVELES[course.nivel]}</p>}
+                <p className="text-gray-600 mt-2">{fechaHora(course.start_date)} — {fechaHora(course.end_date)}</p>
                 <p className="text-sm text-gray-500 mt-1">{course.current_students}/{course.max_students} estudiantes</p>
                 <button type="button" onClick={() => handleDelete(course)} className="mt-4 bg-red-600 text-white px-3 py-1 rounded-md text-sm">Eliminar</button>
               </div>

@@ -25,7 +25,7 @@ def crear_usuario(email, **extra):
     )
 
 
-def crear_centro(slug, admin):
+def crear_centro(slug, admin, **extra):
     return Tenant.objects.create(
         name=f'Centro {slug}',
         slug=slug,
@@ -35,6 +35,7 @@ def crear_centro(slug, admin):
         address='Calle 1',
         city='Bogotá',
         admin=admin,
+        **extra,
     )
 
 
@@ -42,6 +43,7 @@ def crear_edicion(tenant):
     programa = Program.objects.create(
         tenant=tenant,
         name='Básico',
+        nivel=Program.Nivel.BASICO,
         description='Taller básico',
         program_type='workshop',
         duration_hours=24,

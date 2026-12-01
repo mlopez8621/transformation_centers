@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { api, Tenant, Program, Course, Enrollment } from '@/lib/api'
 import { auth } from '@/lib/auth'
+import { pesos } from '@/lib/formato'
 import { useSesionRequerida } from '@/lib/useSesion'
 
 export default function CenterDashboard() {
@@ -189,7 +190,7 @@ export default function CenterDashboard() {
               </div>
               <div className="ml-4">
                 <p className="text-sm font-medium text-gray-500">Mis Ingresos</p>
-                <p className="text-2xl font-semibold text-gray-900">€0</p>
+                <p className="text-2xl font-semibold text-gray-900">{pesos(0)}</p>
                 <p className="text-xs text-gray-400">Generados por mi centro</p>
               </div>
             </div>

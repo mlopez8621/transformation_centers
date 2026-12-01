@@ -42,7 +42,7 @@ class Tenant(models.Model):
     email = models.EmailField(verbose_name='Email de contacto')
     address = models.TextField(verbose_name='Dirección')
     city = models.CharField(max_length=100, verbose_name='Ciudad')
-    country = models.CharField(max_length=100, default='España', verbose_name='País')
+    country = models.CharField(max_length=100, default='Colombia', verbose_name='País')
     
     # Configuración de marca
     primary_color = models.CharField(max_length=7, default='#3B82F6', verbose_name='Color Primario')

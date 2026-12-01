@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { api, Tenant, Program, Course, Enrollment } from '@/lib/api'
 import { auth } from '@/lib/auth'
+import { pesos } from '@/lib/formato'
 import { useSesionRequerida } from '@/lib/useSesion'
 
 const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8000'
@@ -183,7 +184,7 @@ export default function AdminDashboard() {
               </div>
               <div className="ml-4">
                 <p className="text-sm font-medium text-gray-500">Ingresos Totales</p>
-                <p className="text-2xl font-semibold text-gray-900">€{totalRevenue.toFixed(2)}</p>
+                <p className="text-2xl font-semibold text-gray-900">{pesos(totalRevenue)}</p>
                 <p className="text-xs text-gray-400">Generados por todos los centros</p>
               </div>
             </div>

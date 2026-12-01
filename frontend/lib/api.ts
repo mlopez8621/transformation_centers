@@ -15,9 +15,18 @@ export interface Tenant {
   is_active: boolean
 }
 
+export type Nivel = 'BASICO' | 'AVANZADO' | 'PL'
+
+export const NIVELES: Record<Nivel, string> = {
+  BASICO: 'Básico',
+  AVANZADO: 'Avanzado',
+  PL: 'Programa de Liderazgo',
+}
+
 export interface Program {
   id: number | string
   name: string
+  nivel: Nivel
   description: string
   program_type: string
   duration_hours: number
@@ -31,7 +40,7 @@ export interface Course {
   id: number | string
   name: string
   program: number | string
-  center?: number | string
+  nivel?: Nivel
   tenant: string | number
   start_date: string
   end_date: string
