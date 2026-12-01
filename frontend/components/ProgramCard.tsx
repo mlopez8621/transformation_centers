@@ -12,7 +12,7 @@ export default function ProgramCard({ program }: ProgramCardProps) {
       <div className="flex justify-between items-start mb-4">
         <h3 className="text-xl font-semibold text-gray-900">{program.name}</h3>
         <span className="bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm">
-          {program.duration} horas
+          {program.duration_hours} horas
         </span>
       </div>
       
@@ -20,7 +20,7 @@ export default function ProgramCard({ program }: ProgramCardProps) {
       
       <div className="flex justify-between items-center">
         <div className="text-2xl font-bold text-green-600">
-          €{program.price.toFixed(2)}
+          {program.program_type}
         </div>
         <button className="bg-green-600 text-white px-4 py-2 rounded-md hover:bg-green-700 transition-colors">
           Inscribirse

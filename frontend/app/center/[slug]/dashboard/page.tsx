@@ -1,11 +1,12 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import { api, Tenant, Program, Course, Enrollment } from '@/lib/api'
 
 export default function CenterDashboard() {
   const params = useParams()
+  const router = useRouter()
   const slug = params.slug as string
   
   const [center, setCenter] = useState<Tenant | null>(null)
@@ -107,11 +108,16 @@ export default function CenterDashboard() {
               </div>
             </div>
             <div className="flex space-x-4">
-              <button className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 transition-colors">
+              <button
+                type="button"
+                onClick={() => router.push(`/center/${slug}/settings`)}
+                className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 transition-colors"
+              >
                 Configuración
               </button>
-              <button 
-                onClick={() => window.location.href = '/'}
+              <button
+                type="button"
+                onClick={() => router.push('/')}
                 className="bg-gray-100 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-200 transition-colors"
               >
                 Salir
@@ -190,7 +196,11 @@ export default function CenterDashboard() {
           <div className="bg-white rounded-lg shadow p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Gestionar Programas</h3>
             <p className="text-gray-600 mb-4">Crea y administra tus programas de transformación</p>
-            <button className="w-full bg-blue-600 text-white py-2 px-4 rounded-md hover:bg-blue-700 transition-colors">
+            <button
+              type="button"
+              onClick={() => router.push(`/center/${slug}/programs`)}
+              className="w-full bg-blue-600 text-white py-2 px-4 rounded-md hover:bg-blue-700 transition-colors"
+            >
               Ver Programas
             </button>
           </div>
@@ -198,7 +208,11 @@ export default function CenterDashboard() {
           <div className="bg-white rounded-lg shadow p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Gestionar Cursos</h3>
             <p className="text-gray-600 mb-4">Organiza tus cursos y horarios</p>
-            <button className="w-full bg-green-600 text-white py-2 px-4 rounded-md hover:bg-green-700 transition-colors">
+            <button
+              type="button"
+              onClick={() => router.push(`/center/${slug}/courses`)}
+              className="w-full bg-green-600 text-white py-2 px-4 rounded-md hover:bg-green-700 transition-colors"
+            >
               Ver Cursos
             </button>
           </div>
@@ -206,7 +220,11 @@ export default function CenterDashboard() {
           <div className="bg-white rounded-lg shadow p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Estudiantes</h3>
             <p className="text-gray-600 mb-4">Gestiona inscripciones y seguimiento</p>
-            <button className="w-full bg-purple-600 text-white py-2 px-4 rounded-md hover:bg-purple-700 transition-colors">
+            <button
+              type="button"
+              onClick={() => router.push(`/center/${slug}/students`)}
+              className="w-full bg-purple-600 text-white py-2 px-4 rounded-md hover:bg-purple-700 transition-colors"
+            >
               Ver Estudiantes
             </button>
           </div>
