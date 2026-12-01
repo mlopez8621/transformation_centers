@@ -2,14 +2,14 @@ from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
-from django.db.models import ProtectedError
+from django.db.models import Prefetch, ProtectedError, Q
 from django.http import JsonResponse
 from tenants.models import Tenant
-from centers.models import Program, Course, DirectorEdicion, Enrollment, Entrenador
+from centers.models import Program, Course, DirectorEdicion, Enrollment, Entrenador, Persona
 from tenants.serializers import TenantSerializer
 from centers.serializers import (
     AsignarDirectorSerializer, CourseSerializer, DirectorEdicionSerializer,
-    EnrollmentSerializer, EntrenadorSerializer, ProgramSerializer,
+    EnrollmentSerializer, EntrenadorSerializer, PersonaSerializer, ProgramSerializer,
 )
 from .centro import CentroViewSet, PermisoTenant, Rol
 
@@ -31,6 +31,7 @@ def api_root(request):
             'courses': '/api/courses/',
             'enrollments': '/api/enrollments/',
             'entrenadores': '/api/entrenadores/',
+            'personas': '/api/personas/',
         }
     })
 
@@ -106,6 +107,30 @@ class EntrenadorViewSet(CentroViewSet):
 
 class SimpleEnrollmentViewSet(CentroViewSet):
     """Inscripciones del centro. Las gestionan el administrador y registro."""
-    queryset = Enrollment.objects.select_related('student', 'course')
+    queryset = Enrollment.objects.select_related('student', 'course').prefetch_related('student__personas')
     serializer_class = EnrollmentSerializer
     roles_escritura = (Rol.ADMIN_CENTRO, Rol.REGISTRO)
+
+
+class PersonaViewSet(CentroViewSet):
+    """Fichas de las personas del centro. Las mantienen el administrador y registro.
+
+    No se eliminan: la persona se conserva aunque deje de inscribirse.
+    """
+    queryset = Persona.objects.select_related('user').prefetch_related(
+        Prefetch('user__enrollments', queryset=Enrollment.objects.select_related('course__program')),
+    )
+    serializer_class = PersonaSerializer
+    roles_escritura = (Rol.ADMIN_CENTRO, Rol.REGISTRO)
+    http_method_names = ['get', 'post', 'patch', 'head', 'options']
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        texto = self.request.query_params.get('q', '').strip()
+        if texto:
+            queryset = queryset.filter(
+                Q(user__first_name__icontains=texto) | Q(user__last_name__icontains=texto)
+                | Q(user__email__icontains=texto) | Q(celular__icontains=texto)
+                | Q(documento__icontains=texto) | Q(angel_nombre__icontains=texto)
+            )
+        return queryset
