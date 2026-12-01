@@ -40,12 +40,12 @@ export default function CenterPrograms() {
   const load = async () => {
     const [tenants, programsData] = await Promise.all([
       api.getTenants(),
-      api.getPrograms(),
+      api.getPrograms(slug),
     ])
     const centerData = tenants.find(t => t.slug === slug)
     if (!centerData) throw new Error('Centro no encontrado')
     setCenter(centerData)
-    setPrograms(programsData.filter(p => p.tenant === centerData.id))
+    setPrograms(programsData)
     return centerData
   }
 
@@ -83,9 +83,9 @@ export default function CenterPrograms() {
     setSaving(true)
     setError(null)
     try {
-      const payload = { ...form, tenant: center.id, is_active: true }
-      if (editingId) await api.updateProgram(editingId, payload)
-      else await api.createProgram(payload)
+      const payload = { ...form, is_active: true }
+      if (editingId) await api.updateProgram(slug, editingId, payload)
+      else await api.createProgram(slug, payload)
       setShowForm(false)
       setEditingId(null)
       setForm(emptyForm)
@@ -101,7 +101,7 @@ export default function CenterPrograms() {
     if (!window.confirm(`¿Eliminar el programa "${program.name}"?`)) return
     setError(null)
     try {
-      await api.deleteProgram(program.id)
+      await api.deleteProgram(slug, program.id)
       await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo eliminar el programa')
