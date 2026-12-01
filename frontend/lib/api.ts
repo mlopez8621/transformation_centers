@@ -46,8 +46,37 @@ export interface Course {
   end_date: string
   max_students: number
   current_students: number
+  valor: number
   status: string
   director?: PeriodoDirector | null
+}
+
+export type EstadoPago = 'PENDIENTE' | 'ACUERDO' | 'COMPLETO'
+
+export const ESTADOS_PAGO: Record<EstadoPago, string> = {
+  PENDIENTE: 'Pendiente',
+  ACUERDO: 'Acuerdo de pago',
+  COMPLETO: 'Pago completo',
+}
+
+export type MedioPago = 'EFECTIVO' | 'TRANSFERENCIA' | 'DATAFONO' | 'OTRO'
+
+export const MEDIOS_PAGO: Record<MedioPago, string> = {
+  EFECTIVO: 'Efectivo',
+  TRANSFERENCIA: 'Transferencia',
+  DATAFONO: 'Datáfono',
+  OTRO: 'Otro',
+}
+
+export interface Pago {
+  id: number | string
+  inscripcion: number | string
+  fecha: string
+  medio: MedioPago
+  medio_nombre: string
+  valor: number
+  nota: string
+  registrado_por: string | null
 }
 
 export interface Entrenador {
@@ -76,6 +105,7 @@ export interface InscripcionDePersona {
   nivel: Nivel
   start_date: string
   status: string
+  estado_pago: EstadoPago
   enrollment_date: string
 }
 
@@ -103,6 +133,11 @@ export interface Enrollment {
   tenant: string | number
   status: string
   enrollment_date?: string
+  valor: number
+  pagado: number
+  saldo: number
+  estado_pago: EstadoPago
+  puede_ingresar: boolean
 }
 
 /**
@@ -170,6 +205,8 @@ export const api = {
   getCourses: (centro?: string) => getList<Course>('/courses/', centro),
   createCourse: (centro: string, data: Partial<Course>) =>
     request<Course>('/courses/', enviar('POST', data), centro),
+  updateCourse: (centro: string, id: number | string, data: Partial<Course>) =>
+    request<Course>(`/courses/${id}/`, enviar('PATCH', data), centro),
   deleteCourse: (centro: string, id: number | string) =>
     request<void>(`/courses/${id}/`, enviar('DELETE'), centro),
   asignarDirector: (centro: string, curso: number | string, entrenador: number | string) =>
@@ -194,7 +231,21 @@ export const api = {
     new_student_celular?: string
     angel_nombre?: string
     angel_celular?: string
+    valor?: number
   }) => request<Enrollment>('/enrollments/', enviar('POST', data), centro),
+  updateEnrollment: (centro: string, id: number | string, data: { valor?: number; status?: string }) =>
+    request<Enrollment>(`/enrollments/${id}/`, enviar('PATCH', data), centro),
+  getPagos: (centro: string, inscripcion: number | string) =>
+    getList<Pago>(`/pagos/?inscripcion=${inscripcion}`, centro),
+  createPago: (centro: string, data: {
+    inscripcion: number | string
+    valor: number
+    medio: MedioPago
+    fecha?: string
+    nota?: string
+  }) => request<Pago>('/pagos/', enviar('POST', data), centro),
+  deletePago: (centro: string, id: number | string) =>
+    request<void>(`/pagos/${id}/`, enviar('DELETE'), centro),
   getPersonas: (centro: string, texto = '') =>
     getList<Persona>(`/personas/${texto ? `?q=${encodeURIComponent(texto)}` : ''}`, centro),
   createPersona: (centro: string, data: DatosPersona) =>

@@ -1,6 +1,6 @@
 from django.contrib import admin
 from .models import (
-    TransformationCenter, Program, Course, DirectorEdicion, Enrollment, Entrenador, Persona, Schedule,
+    TransformationCenter, Program, Course, DirectorEdicion, Enrollment, Entrenador, Pago, Persona, Schedule,
 )
 
 
@@ -23,7 +23,7 @@ class ProgramAdmin(admin.ModelAdmin):
 
 @admin.register(Course)
 class CourseAdmin(admin.ModelAdmin):
-    list_display = ('name', 'tenant', 'program', 'instructor', 'start_date', 'status', 'current_students', 'max_students')
+    list_display = ('name', 'tenant', 'program', 'start_date', 'valor', 'status', 'current_students', 'max_students')
     list_filter = ('tenant', 'status', 'start_date', 'program__nivel')
     search_fields = ('name', 'program__name', 'tenant__name', 'instructor__first_name', 'instructor__last_name')
     ordering = ('-start_date',)
@@ -33,8 +33,13 @@ class CourseAdmin(admin.ModelAdmin):
 
 @admin.register(Enrollment)
 class EnrollmentAdmin(admin.ModelAdmin):
-    list_display = ('student', 'course', 'status', 'enrollment_date', 'grade')
-    list_filter = ('tenant', 'status', 'enrollment_date', 'course__program__nivel')
+    list_display = ('student', 'course', 'status', 'valor', 'estado_pago', 'enrollment_date')
+    list_filter = ('tenant', 'status', 'estado_pago', 'enrollment_date', 'course__program__nivel')
+    readonly_fields = ('estado_pago',)
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        obj.actualizar_estado_pago()
     search_fields = ('student__first_name', 'student__last_name', 'course__name')
     ordering = ('-enrollment_date',)
     raw_id_fields = ('student', 'course')
@@ -69,3 +74,21 @@ class PersonaAdmin(admin.ModelAdmin):
     list_filter = ('tenant',)
     search_fields = ('user__first_name', 'user__last_name', 'user__email', 'celular', 'angel_nombre')
     raw_id_fields = ('user',)
+
+
+@admin.register(Pago)
+class PagoAdmin(admin.ModelAdmin):
+    """Solo consulta: los pagos se registran desde la aplicación para recalcular el estado de la inscripción."""
+
+    list_display = ('inscripcion', 'fecha', 'medio', 'valor', 'registrado_por')
+    list_filter = ('tenant', 'medio', 'fecha')
+    search_fields = ('inscripcion__student__email', 'inscripcion__course__name', 'nota')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
