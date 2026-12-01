@@ -375,3 +375,34 @@ class Pago(TenantAwareModel):
 
     def __str__(self):
         return f'{self.inscripcion} · {self.valor}'
+
+
+class LlamadaInvitacion(TenantAwareModel):
+    """Llamada a un prospecto para invitarlo al próximo entrenamiento."""
+
+    class Resultado(models.TextChoices):
+        INTERESADO = 'INTERESADO', 'Interesado'
+        VOLVER_A_LLAMAR = 'VOLVER_A_LLAMAR', 'Volver a llamar'
+        NO_CONTESTA = 'NO_CONTESTA', 'No contesta'
+        NO_INTERESADO = 'NO_INTERESADO', 'No le interesa'
+        NUMERO_EQUIVOCADO = 'NUMERO_EQUIVOCADO', 'Número equivocado'
+
+    persona = models.ForeignKey(Persona, on_delete=models.CASCADE, related_name='llamadas_invitacion', verbose_name='Persona')
+    fecha = models.DateTimeField(default=timezone.now, verbose_name='Fecha y hora')
+    resultado = models.CharField(max_length=20, choices=Resultado.choices, verbose_name='Resultado')
+    edicion_invitada = models.ForeignKey(
+        Course, on_delete=models.SET_NULL, null=True, blank=True, related_name='+', verbose_name='Edición a la que se invitó',
+    )
+    nota = models.TextField(blank=True, verbose_name='Nota')
+    registrado_por = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, related_name='+', verbose_name='Registrado por',
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Fecha de registro')
+
+    class Meta:
+        verbose_name = 'Llamada de invitación'
+        verbose_name_plural = 'Llamadas de invitación'
+        ordering = ['-fecha']
+
+    def __str__(self):
+        return f'{self.persona} · {self.get_resultado_display()}'

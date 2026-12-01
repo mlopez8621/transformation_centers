@@ -2,7 +2,8 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from .simple_views import (
     api_root, SimpleTenantViewSet, SimpleProgramViewSet,
-    SimpleCourseViewSet, SimpleEnrollmentViewSet, EntrenadorViewSet, PersonaViewSet, PagoViewSet
+    SimpleCourseViewSet, SimpleEnrollmentViewSet, EntrenadorViewSet, PersonaViewSet, PagoViewSet,
+    ProspectoViewSet, LlamadaInvitacionViewSet,
 )
 from .auth_views import LoginView, LogoutView, MeView
 from .registration_views import register_center, check_slug_availability
@@ -15,6 +16,8 @@ router.register(r'enrollments', SimpleEnrollmentViewSet)
 router.register(r'entrenadores', EntrenadorViewSet)
 router.register(r'personas', PersonaViewSet)
 router.register(r'pagos', PagoViewSet)
+router.register(r'prospectos', ProspectoViewSet, basename='prospecto')
+router.register(r'llamadas-invitacion', LlamadaInvitacionViewSet)
 
 urlpatterns = [
     path('', api_root, name='api-root'),

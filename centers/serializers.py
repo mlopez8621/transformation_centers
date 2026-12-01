@@ -3,7 +3,10 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 from tenants.models import Membresia
-from .models import Program, Course, DirectorEdicion, Enrollment, Entrenador, Pago, Persona, Schedule
+from .camino import camino_de, inscripciones_de
+from .models import (
+    Program, Course, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion, Pago, Persona, Schedule,
+)
 
 
 def validar_mismo_centro(serializer, objeto, mensaje):
@@ -40,6 +43,30 @@ def usuario_por_correo(email, nombre=''):
     return user
 
 
+def resumen_inscripcion(inscripcion):
+    if inscripcion is None:
+        return None
+    return {
+        'id': inscripcion.id,
+        'course': inscripcion.course_id,
+        'course_name': inscripcion.course.name,
+        'nivel': inscripcion.course.program.nivel,
+        'end_date': inscripcion.course.end_date,
+        'status': inscripcion.status,
+    }
+
+
+def datos_camino(camino):
+    return {
+        'etapa': camino.etapa,
+        'motivo': camino.motivo,
+        'ultima': resumen_inscripcion(camino.ultima),
+        'actual': resumen_inscripcion(camino.actual),
+        'siguiente_nivel': camino.siguiente_nivel,
+        'inscripcion_sin_pago': resumen_inscripcion(camino.inscripcion_sin_pago),
+    }
+
+
 class InscripcionDePersonaSerializer(serializers.ModelSerializer):
     course_name = serializers.CharField(source='course.name', read_only=True)
     nivel = serializers.CharField(source='course.program.nivel', read_only=True)
@@ -57,12 +84,13 @@ class PersonaSerializer(serializers.ModelSerializer):
     nombre = serializers.CharField(max_length=300, write_only=True)
     email = serializers.EmailField(write_only=True)
     inscripciones = serializers.SerializerMethodField()
+    camino = serializers.SerializerMethodField()
 
     class Meta:
         model = Persona
         fields = [
             'id', 'nombre', 'email', 'celular', 'documento', 'notas',
-            'angel_nombre', 'angel_celular', 'inscripciones', 'tenant', 'created_at', 'updated_at',
+            'angel_nombre', 'angel_celular', 'inscripciones', 'camino', 'tenant', 'created_at', 'updated_at',
         ]
         read_only_fields = ['id', 'tenant', 'created_at', 'updated_at']
         extra_kwargs = {'celular': {'required': True, 'allow_blank': False}}
@@ -74,8 +102,10 @@ class PersonaSerializer(serializers.ModelSerializer):
         return data
 
     def get_inscripciones(self, obj):
-        inscripciones = [e for e in obj.user.enrollments.all() if e.tenant_id == obj.tenant_id]
-        return InscripcionDePersonaSerializer(inscripciones, many=True).data
+        return InscripcionDePersonaSerializer(inscripciones_de(obj), many=True).data
+
+    def get_camino(self, obj):
+        return datos_camino(camino_de(obj))
 
     def validate_email(self, email):
         if self.instance is not None and email.lower() != self.instance.user.email.lower():
@@ -345,3 +375,56 @@ class ScheduleSerializer(serializers.ModelSerializer):
             'classroom', 'tenant',
         ]
         read_only_fields = ['id', 'tenant']
+
+
+class LlamadaInvitacionSerializer(serializers.ModelSerializer):
+    """Llamada de invitación a un prospecto, con su resultado."""
+
+    resultado_nombre = serializers.CharField(source='get_resultado_display', read_only=True)
+    edicion_invitada_nombre = serializers.CharField(source='edicion_invitada.name', read_only=True, default=None)
+    registrado_por = serializers.SerializerMethodField()
+
+    class Meta:
+        model = LlamadaInvitacion
+        fields = [
+            'id', 'persona', 'fecha', 'resultado', 'resultado_nombre', 'edicion_invitada',
+            'edicion_invitada_nombre', 'nota', 'registrado_por', 'tenant', 'created_at',
+        ]
+        read_only_fields = ['id', 'tenant', 'registrado_por', 'created_at']
+        extra_kwargs = {'fecha': {'required': False}}
+
+    def get_registrado_por(self, obj):
+        return obj.registrado_por.email if obj.registrado_por else None
+
+    def validate_persona(self, persona):
+        return validar_mismo_centro(self, persona, 'La persona no pertenece a este centro.')
+
+    def validate_edicion_invitada(self, edicion):
+        if edicion is None:
+            return edicion
+        return validar_mismo_centro(self, edicion, 'La edición no pertenece a este centro.')
+
+    def validate_fecha(self, fecha):
+        if fecha > timezone.now():
+            raise serializers.ValidationError('La fecha de la llamada no puede ser futura.')
+        return fecha
+
+
+def datos_prospecto(persona, camino):
+    """Fila de la lista de prospectos. Espera las llamadas precargadas, de la más reciente a la más antigua."""
+    llamadas = list(persona.llamadas_invitacion.all())
+    ultima_llamada = llamadas[0] if llamadas else None
+    return {
+        'persona': persona.id,
+        'nombre': persona.user.get_full_name() or persona.user.email,
+        'email': persona.user.email,
+        'celular': persona.celular,
+        'angel_nombre': persona.angel_nombre,
+        **datos_camino(camino),
+        'llamadas': len(llamadas),
+        'ultima_llamada': None if ultima_llamada is None else {
+            'fecha': ultima_llamada.fecha,
+            'resultado': ultima_llamada.resultado,
+            'resultado_nombre': ultima_llamada.get_resultado_display(),
+        },
+    }
