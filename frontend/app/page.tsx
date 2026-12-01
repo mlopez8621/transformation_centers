@@ -12,7 +12,7 @@ export default function Home() {
       name: 'Para Centros',
       description: 'Gestiona tu centro de transformación digital',
       icon: BuildingOfficeIcon,
-      href: '/center/login',
+      href: '/login',
       color: 'bg-blue-500',
       buttonText: 'Acceder Centro'
     },
@@ -28,7 +28,7 @@ export default function Home() {
       name: 'Administración',
       description: 'Panel de administración principal',
       icon: ShieldCheckIcon,
-      href: '/admin/login',
+      href: '/login',
       color: 'bg-red-500',
       buttonText: 'Acceso Admin'
     }
@@ -46,10 +46,10 @@ export default function Home() {
               </h1>
             </div>
             <nav className="flex space-x-8">
-              <Link href="/center/login" className="text-gray-500 hover:text-gray-900">
+              <Link href="/login" className="text-gray-500 hover:text-gray-900">
                 Acceso Centro
               </Link>
-              <Link href="/admin/login" className="text-red-600 hover:text-red-800 font-medium">
+              <Link href="/login" className="text-red-600 hover:text-red-800 font-medium">
                 Admin
               </Link>
               <Link href="/register" className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 transition-colors">
@@ -150,7 +150,7 @@ export default function Home() {
               Registrar Centro
             </Link>
             <Link
-              href="/center/login"
+              href="/login"
               className="border-2 border-white text-white px-8 py-3 rounded-lg font-semibold hover:bg-white hover:text-blue-600 transition-colors"
             >
               Acceder Centro

@@ -4,11 +4,13 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { api, Tenant, Program, Course, Enrollment } from '@/lib/api'
 import { auth } from '@/lib/auth'
+import { useSesionRequerida } from '@/lib/useSesion'
 
 const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8000'
 
 export default function AdminDashboard() {
   const router = useRouter()
+  const sesion = useSesionRequerida({ soloSuperadmin: true })
   const [centers, setCenters] = useState<Tenant[]>([])
   const [programs, setPrograms] = useState<Program[]>([])
   const [courses, setCourses] = useState<Course[]>([])
@@ -16,15 +18,10 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedCenter, setSelectedCenter] = useState<Tenant | null>(null)
-  const [authChecked, setAuthChecked] = useState(false)
+  const authChecked = sesion !== null
 
   useEffect(() => {
-    // Check authentication first
-    if (!auth.isAuthenticated() || !auth.isAdmin()) {
-      router.push('/admin/login')
-      return
-    }
-    setAuthChecked(true)
+    if (!sesion) return
 
     const fetchData = async () => {
       try {
@@ -50,7 +47,7 @@ export default function AdminDashboard() {
     }
 
     fetchData()
-  }, [router])
+  }, [sesion])
 
   if (!authChecked) {
     return (
@@ -118,7 +115,7 @@ export default function AdminDashboard() {
               <button 
                 onClick={() => {
                   auth.logout()
-                  window.location.href = '/'
+                  router.replace('/login')
                 }}
                 className="bg-gray-100 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-200 transition-colors"
               >

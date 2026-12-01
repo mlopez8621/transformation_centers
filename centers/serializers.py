@@ -90,7 +90,6 @@ class EnrollmentSerializer(serializers.ModelSerializer):
                 'username': email,
                 'first_name': parts[0] if parts else '',
                 'last_name': ' '.join(parts[1:]) if len(parts) > 1 else '',
-                'role': 'student',
             },
         )
         if created:

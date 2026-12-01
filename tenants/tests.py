@@ -133,6 +133,7 @@ class AltaDeMembresiasTests(TestCase):
             'admin_name': 'Ana Dueña',
             'admin_email': 'ana@example.com',
             'admin_phone': '3001111111',
+            'admin_password': 'Lider-Segura-2026',
         }, format='json')
 
         self.assertEqual(respuesta.status_code, 201, respuesta.content)

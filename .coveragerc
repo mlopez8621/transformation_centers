@@ -8,7 +8,6 @@ omit =
     */tests/*
     manage.py
     setup_*.py
-    frontend/*
 
 [xml]
 output = coverage.xml
