@@ -2,7 +2,8 @@
 
 import { useEffect, useState, FormEvent } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { api, Course, NIVELES, Program, Tenant } from '@/lib/api'
+import { api, Course, Entrenador, NIVELES, PeriodoDirector, Program, Tenant } from '@/lib/api'
+import { auth } from '@/lib/auth'
 import { fechaHora } from '@/lib/formato'
 import { useSesionRequerida } from '@/lib/useSesion'
 
@@ -13,9 +14,14 @@ export default function CenterCourses() {
   const router = useRouter()
   const slug = params.slug as string
   const sesion = useSesionRequerida({ slug })
+  const puedeGestionar = Boolean(
+    sesion && (sesion.usuario.es_superadmin || auth.tieneRol(sesion, slug, ['ADMIN_CENTRO']))
+  )
   const [center, setCenter] = useState<Tenant | null>(null)
   const [programs, setPrograms] = useState<Program[]>([])
   const [courses, setCourses] = useState<Course[]>([])
+  const [entrenadores, setEntrenadores] = useState<Entrenador[]>([])
+  const [historiales, setHistoriales] = useState<Record<string, PeriodoDirector[]>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
@@ -23,17 +29,45 @@ export default function CenterCourses() {
   const [saving, setSaving] = useState(false)
 
   const load = async () => {
-    const [tenants, programsData, coursesData] = await Promise.all([
+    const [tenants, programsData, coursesData, entrenadoresData] = await Promise.all([
       api.getTenants(),
       api.getPrograms(slug),
       api.getCourses(slug),
+      api.getEntrenadores(slug, true),
     ])
     const centerData = tenants.find(t => t.slug === slug)
     if (!centerData) throw new Error('Centro no encontrado')
     setCenter(centerData)
     setPrograms(programsData)
     setCourses(coursesData)
+    setEntrenadores(entrenadoresData)
     return centerData
+  }
+
+  const cargarHistorial = async (curso: Course) => {
+    setHistoriales(actual => ({ ...actual, [curso.id]: [] }))
+    const historial = await api.getHistorialDirectores(slug, curso.id)
+    setHistoriales(actual => ({ ...actual, [curso.id]: historial }))
+  }
+
+  const alternarHistorial = (curso: Course) => {
+    if (historiales[curso.id]) {
+      setHistoriales(({ [curso.id]: _, ...resto }) => resto)
+      return
+    }
+    cargarHistorial(curso).catch(err => setError(err instanceof Error ? err.message : 'No se pudo cargar el historial'))
+  }
+
+  const cambiarDirector = async (curso: Course, entrenador: string) => {
+    setError(null)
+    try {
+      if (entrenador) await api.asignarDirector(slug, curso.id, entrenador)
+      else await api.quitarDirector(slug, curso.id)
+      await load()
+      if (historiales[curso.id]) await cargarHistorial(curso)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo cambiar el director')
+    }
   }
 
   useEffect(() => {
@@ -144,6 +178,48 @@ export default function CenterCourses() {
                 {course.nivel && <p className="text-sm text-gray-500">{NIVELES[course.nivel]}</p>}
                 <p className="text-gray-600 mt-2">{fechaHora(course.start_date)} — {fechaHora(course.end_date)}</p>
                 <p className="text-sm text-gray-500 mt-1">{course.current_students}/{course.max_students} estudiantes</p>
+                <div className="mt-4 border-t pt-4">
+                  <p className="text-sm font-medium text-gray-700">Director</p>
+                  {puedeGestionar ? (
+                    <select
+                      value={course.director ? String(course.director.entrenador) : ''}
+                      onChange={e => void cambiarDirector(course, e.target.value)}
+                      className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                    >
+                      <option value="">Sin director</option>
+                      {course.director && !entrenadores.some(e => String(e.id) === String(course.director?.entrenador)) && (
+                        <option value={String(course.director.entrenador)}>{course.director.entrenador_nombre} (inactivo)</option>
+                      )}
+                      {entrenadores.map(e => <option key={e.id} value={String(e.id)}>{e.nombre} · {e.telefono}</option>)}
+                    </select>
+                  ) : (
+                    <p className="text-gray-600 text-sm">
+                      {course.director ? `${course.director.entrenador_nombre} · ${course.director.entrenador_telefono}` : 'Sin director'}
+                    </p>
+                  )}
+                  {course.director && <p className="text-xs text-gray-400 mt-1">Desde {fechaHora(course.director.desde)}</p>}
+                  {puedeGestionar && entrenadores.length === 0 && (
+                    <p className="text-xs text-gray-500 mt-1">
+                      No hay entrenadores activos. <button type="button" className="text-blue-600 underline" onClick={() => router.push(`/center/${slug}/entrenadores`)}>Ir al directorio</button>
+                    </p>
+                  )}
+                  <button type="button" onClick={() => alternarHistorial(course)} className="mt-2 text-xs text-blue-600 hover:underline">
+                    {historiales[course.id] ? 'Ocultar historial' : 'Ver historial'}
+                  </button>
+                  {historiales[course.id] && (
+                    historiales[course.id].length === 0 ? (
+                      <p className="text-xs text-gray-500 mt-1">Sin directores registrados.</p>
+                    ) : (
+                      <ul className="mt-2 space-y-1 text-xs text-gray-600">
+                        {historiales[course.id].map(periodo => (
+                          <li key={periodo.id}>
+                            <span className="font-medium">{periodo.entrenador_nombre}</span>: {fechaHora(periodo.desde)} — {periodo.hasta ? fechaHora(periodo.hasta) : 'actual'}
+                          </li>
+                        ))}
+                      </ul>
+                    )
+                  )}
+                </div>
                 <button type="button" onClick={() => handleDelete(course)} className="mt-4 bg-red-600 text-white px-3 py-1 rounded-md text-sm">Eliminar</button>
               </div>
             ))}

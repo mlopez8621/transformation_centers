@@ -1,6 +1,7 @@
-from django.db import models
+from django.db import models, transaction
 from django.contrib.auth import get_user_model
 from django.core.validators import MinValueValidator, MaxValueValidator
+from django.utils import timezone
 
 User = get_user_model()
 
@@ -208,3 +209,72 @@ class Schedule(TenantAwareModel):
     
     def __str__(self):
         return f"{self.course.name} - {self.get_day_of_week_display()} {self.start_time}-{self.end_time}"
+
+
+class Entrenador(TenantAwareModel):
+    """Entrenador del directorio del centro. No tiene usuario: no entra a la aplicación."""
+
+    nombre = models.CharField(max_length=200, verbose_name='Nombre')
+    telefono = models.CharField(max_length=30, verbose_name='Teléfono')
+    email = models.EmailField(blank=True, verbose_name='Correo')
+    notas = models.TextField(blank=True, verbose_name='Notas')
+    activo = models.BooleanField(default=True, verbose_name='Activo')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Fecha de Creación')
+    updated_at = models.DateTimeField(auto_now=True, verbose_name='Fecha de Actualización')
+
+    class Meta:
+        verbose_name = 'Entrenador'
+        verbose_name_plural = 'Entrenadores'
+        ordering = ['nombre']
+
+    def __str__(self):
+        return self.nombre
+
+
+class DirectorEdicion(TenantAwareModel):
+    """Periodo en que un entrenador dirige una edición. El vigente es el que no tiene `hasta`."""
+
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='directores', verbose_name='Edición')
+    entrenador = models.ForeignKey(
+        Entrenador, on_delete=models.PROTECT, related_name='direcciones', verbose_name='Entrenador',
+    )
+    desde = models.DateTimeField(default=timezone.now, verbose_name='Desde')
+    hasta = models.DateTimeField(null=True, blank=True, verbose_name='Hasta')
+    asignado_por = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+', verbose_name='Asignado por',
+    )
+
+    class Meta:
+        verbose_name = 'Director de edición'
+        verbose_name_plural = 'Directores de edición'
+        ordering = ['-desde']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['course'],
+                condition=models.Q(hasta__isnull=True),
+                name='un_director_vigente_por_edicion',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.entrenador} · {self.course.name}'
+
+    @classmethod
+    def asignar(cls, course, entrenador, user=None):
+        """Cierra al director vigente (si lo hay) y deja a `entrenador` como el nuevo."""
+        with transaction.atomic():
+            vigente = cls.objects.select_for_update().filter(course=course, hasta__isnull=True).first()
+            if vigente and vigente.entrenador_id == entrenador.id:
+                return vigente
+            ahora = timezone.now()
+            if vigente:
+                vigente.hasta = ahora
+                vigente.save(update_fields=['hasta'])
+            return cls.objects.create(
+                tenant=course.tenant, course=course, entrenador=entrenador, desde=ahora, asignado_por=user,
+            )
+
+    @classmethod
+    def quitar(cls, course):
+        """Deja la edición sin director, conservando el historial."""
+        return cls.objects.filter(course=course, hasta__isnull=True).update(hasta=timezone.now())
