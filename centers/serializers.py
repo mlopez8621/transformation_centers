@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
@@ -5,7 +7,8 @@ from rest_framework import serializers
 from tenants.models import Membresia
 from .camino import camino_de, inscripciones_de
 from .models import (
-    Program, Course, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion, Pago, Persona, Schedule,
+    Asistencia, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion, Pago,
+    Persona, Schedule,
 )
 
 
@@ -428,3 +431,75 @@ def datos_prospecto(persona, camino):
             'resultado_nombre': ultima_llamada.get_resultado_display(),
         },
     }
+
+
+class DiaEdicionSerializer(serializers.ModelSerializer):
+    course_name = serializers.CharField(source='course.name', read_only=True)
+
+    class Meta:
+        model = DiaEdicion
+        fields = ['id', 'course', 'course_name', 'numero', 'fecha', 'bloque', 'tenant']
+        read_only_fields = fields
+
+
+class GenerarDiasSerializer(serializers.Serializer):
+    """Sin fechas, toma cada día entre el inicio y el fin de la edición (hora de Bogotá)."""
+
+    MAXIMO_SIN_FECHAS = 10
+
+    fechas = serializers.ListField(child=serializers.DateField(), required=False, allow_empty=False, max_length=60)
+
+    def validate(self, attrs):
+        edicion = self.context['edicion']
+        if attrs.get('fechas'):
+            attrs['fechas'] = sorted(set(attrs['fechas']))
+            return attrs
+        inicio = timezone.localtime(edicion.start_date).date()
+        fin = timezone.localtime(edicion.end_date).date()
+        total = (fin - inicio).days + 1
+        if total > self.MAXIMO_SIN_FECHAS:
+            raise serializers.ValidationError({
+                'fechas': f'La edición abarca {total} días. Indica las fechas de cada día (por ejemplo, los fines de semana de PL).',
+            })
+        attrs['fechas'] = [inicio + timedelta(days=i) for i in range(total)]
+        return attrs
+
+
+class MarcarAsistenciaSerializer(serializers.Serializer):
+    class Momento:
+        OFICINA = 'oficina'
+        SALA = 'sala'
+
+    inscripcion = serializers.PrimaryKeyRelatedField(queryset=Enrollment.objects.all())
+    momento = serializers.ChoiceField(choices=[Momento.OFICINA, Momento.SALA])
+    presente = serializers.BooleanField(default=True)
+
+    def validate(self, attrs):
+        dia = self.context['dia']
+        inscripcion = attrs['inscripcion']
+        if inscripcion.course_id != dia.course_id:
+            raise serializers.ValidationError({'inscripcion': 'La inscripción no es de esta edición.'})
+        if attrs['presente'] and not inscripcion.puede_ingresar:
+            raise serializers.ValidationError({'inscripcion': 'Sin pago ni acuerdo de pago no puede entrar.'})
+
+        asistencia = Asistencia.objects.filter(dia=dia, inscripcion=inscripcion).first()
+        oficina = asistencia is not None and asistencia.llego_oficina is not None
+        sala = asistencia is not None and asistencia.entro_sala is not None
+        if attrs['momento'] == self.Momento.SALA and attrs['presente'] and not oficina:
+            raise serializers.ValidationError({'momento': 'Primero marca la llegada a la oficina.'})
+        if attrs['momento'] == self.Momento.OFICINA and not attrs['presente'] and sala:
+            raise serializers.ValidationError({'momento': 'Primero quita la entrada a la sala.'})
+        return attrs
+
+    def registrar(self, user):
+        dia = self.context['dia']
+        datos = self.validated_data
+        asistencia, _ = Asistencia.objects.get_or_create(tenant=dia.tenant, dia=dia, inscripcion=datos['inscripcion'])
+        hora = timezone.now() if datos['presente'] else None
+        quien = user if datos['presente'] else None
+        if datos['momento'] == self.Momento.OFICINA:
+            asistencia.llego_oficina, asistencia.oficina_por = hora, quien
+        else:
+            asistencia.entro_sala, asistencia.sala_por = hora, quien
+        asistencia.save()
+        return asistencia

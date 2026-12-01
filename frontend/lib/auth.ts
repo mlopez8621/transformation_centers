@@ -5,6 +5,8 @@ export type Rol = 'ADMIN_CENTRO' | 'REGISTRO' | 'STAFF' | 'ESTUDIANTE'
 
 export const ROLES_PANEL_CENTRO: Rol[] = ['ADMIN_CENTRO', 'REGISTRO']
 
+export const ROLES_LLEGADA: Rol[] = ['ADMIN_CENTRO', 'REGISTRO', 'STAFF']
+
 export interface Membresia {
   centro_id: string
   centro_slug: string
@@ -124,6 +126,8 @@ export const auth = {
   destinoInicial(sesion: Sesion): string | null {
     if (sesion.usuario.es_superadmin) return '/admin/dashboard'
     const centros = this.centrosGestionables(sesion)
-    return centros.length > 0 ? `/center/${centros[0].centro_slug}/dashboard` : null
+    if (centros.length > 0) return `/center/${centros[0].centro_slug}/dashboard`
+    const staff = sesion.membresias.find((m) => m.rol === 'STAFF')
+    return staff ? `/center/${staff.centro_slug}/llegada` : null
   },
 }
