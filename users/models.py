@@ -34,3 +34,19 @@ class User(AbstractUser):
     
     def get_full_name(self):
         return f"{self.first_name} {self.last_name}".strip()
+
+    @property
+    def es_superadmin(self):
+        return self.is_active and self.is_superuser
+
+    def roles_en(self, tenant):
+        """Roles activos del usuario en un centro."""
+        if tenant is None:
+            return set()
+        return set(
+            self.membresias.filter(tenant=tenant, is_active=True).values_list('role', flat=True)
+        )
+
+    def tiene_rol(self, tenant, *roles):
+        """Indica si el usuario tiene alguno de los roles en el centro."""
+        return bool(self.roles_en(tenant) & set(roles))

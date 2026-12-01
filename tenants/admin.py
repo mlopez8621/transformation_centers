@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Tenant, TenantUser
+from .models import Tenant, Membresia
 
 
 @admin.register(Tenant)
@@ -30,8 +30,8 @@ class TenantAdmin(admin.ModelAdmin):
     readonly_fields = ('created_at', 'updated_at')
 
 
-@admin.register(TenantUser)
-class TenantUserAdmin(admin.ModelAdmin):
+@admin.register(Membresia)
+class MembresiaAdmin(admin.ModelAdmin):
     list_display = ('user', 'tenant', 'role', 'is_active', 'joined_at')
     list_filter = ('role', 'is_active', 'tenant', 'joined_at')
     search_fields = ('user__first_name', 'user__last_name', 'user__email', 'tenant__name')

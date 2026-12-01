@@ -105,26 +105,46 @@ class Tenant(models.Model):
         return True  # Enterprise sin límites
 
 
-class TenantUser(models.Model):
-    """Usuarios asociados a un tenant específico"""
-    
-    ROLE_CHOICES = [
-        ('admin', 'Administrador'),
-        ('manager', 'Gestor'),
-        ('instructor', 'Instructor'),
-        ('student', 'Estudiante'),
-    ]
-    
-    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name='tenant_users')
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='tenant_memberships')
-    role = models.CharField(max_length=20, choices=ROLE_CHOICES, verbose_name='Rol')
+class Membresia(models.Model):
+    """Rol de un usuario dentro de un centro.
+
+    El Superadmin de la plataforma no tiene membresía: se identifica con
+    ``User.is_superuser``. Un usuario puede tener varias membresías, en varios
+    centros o con varios roles en el mismo centro.
+    """
+
+    class Rol(models.TextChoices):
+        ADMIN_CENTRO = 'ADMIN_CENTRO', 'Administrador del centro'
+        REGISTRO = 'REGISTRO', 'Registro (oficina)'
+        STAFF = 'STAFF', 'Staff'
+        ESTUDIANTE = 'ESTUDIANTE', 'Estudiante'
+
+    tenant = models.ForeignKey(
+        Tenant,
+        on_delete=models.CASCADE,
+        related_name='membresias',
+        verbose_name='Centro',
+    )
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='membresias',
+        verbose_name='Usuario',
+    )
+    role = models.CharField(max_length=20, choices=Rol.choices, verbose_name='Rol')
     is_active = models.BooleanField(default=True, verbose_name='Activo')
     joined_at = models.DateTimeField(auto_now_add=True, verbose_name='Fecha de Ingreso')
-    
+
     class Meta:
-        unique_together = ['tenant', 'user']
-        verbose_name = 'Usuario del Centro'
-        verbose_name_plural = 'Usuarios de Centros'
-    
+        verbose_name = 'Membresía'
+        verbose_name_plural = 'Membresías'
+        ordering = ['tenant__name', 'user__email', 'role']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['tenant', 'user', 'role'],
+                name='membresia_unica_por_centro_usuario_rol',
+            ),
+        ]
+
     def __str__(self):
-        return f"{self.user.get_full_name()} - {self.tenant.name} ({self.role})"
+        return f"{self.user.get_full_name() or self.user.email} - {self.tenant.name} ({self.get_role_display()})"
