@@ -142,15 +142,17 @@ class AltaDeMembresiasTests(TestCase):
         self.assertTrue(dueno.tiene_rol(centro, Membresia.Rol.ADMIN_CENTRO))
 
     def test_inscribir_a_alguien_le_da_el_rol_de_estudiante_en_ese_centro(self):
-        centro = crear_centro('centro-a', crear_usuario('dueno@example.com'))
+        dueno = crear_usuario('dueno@example.com')
+        centro = crear_centro('centro-a', dueno)
+        Membresia.objects.create(tenant=centro, user=dueno, role=Membresia.Rol.ADMIN_CENTRO)
         edicion = crear_edicion(centro)
+        self.client.force_authenticate(dueno)
 
         respuesta = self.client.post('/api/enrollments/', {
-            'tenant': str(centro.id),
             'course': edicion.id,
             'new_student_name': 'Julián Prueba',
             'new_student_email': 'julian@example.com',
-        }, format='json')
+        }, format='json', HTTP_X_CENTRO='centro-a')
 
         self.assertEqual(respuesta.status_code, 201, respuesta.content)
         estudiante = User.objects.get(email='julian@example.com')

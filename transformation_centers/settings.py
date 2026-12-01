@@ -4,6 +4,7 @@ Django settings for transformation_centers project.
 
 import os
 from pathlib import Path
+from corsheaders.defaults import default_headers
 from decouple import config
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -153,8 +154,8 @@ CORS_ALLOWED_ORIGINS = config(
 
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOW_ALL_ORIGINS = True  # Permitir todos los orígenes para desarrollo
-CORS_ALLOW_ALL_HEADERS = True
-CORS_ALLOW_ALL_METHODS = True
+# X-Centro indica el centro (slug) de cada petición; ver tenants.middleware.
+CORS_ALLOW_HEADERS = (*default_headers, 'x-centro')
 
 # Custom user model
 AUTH_USER_MODEL = 'users.User'

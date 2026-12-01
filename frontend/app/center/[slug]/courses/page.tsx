@@ -24,14 +24,14 @@ export default function CenterCourses() {
   const load = async () => {
     const [tenants, programsData, coursesData] = await Promise.all([
       api.getTenants(),
-      api.getPrograms(),
-      api.getCourses(),
+      api.getPrograms(slug),
+      api.getCourses(slug),
     ])
     const centerData = tenants.find(t => t.slug === slug)
     if (!centerData) throw new Error('Centro no encontrado')
     setCenter(centerData)
-    setPrograms(programsData.filter(p => p.tenant === centerData.id))
-    setCourses(coursesData.filter(c => c.tenant === centerData.id))
+    setPrograms(programsData)
+    setCourses(coursesData)
     return centerData
   }
 
@@ -48,10 +48,9 @@ export default function CenterCourses() {
     setSaving(true)
     setError(null)
     try {
-      await api.createCourse({
+      await api.createCourse(slug, {
         name: form.name,
         program: form.program,
-        tenant: center.id,
         start_date: form.start_date,
         end_date: form.end_date,
         max_students: Number(form.max_students),
@@ -70,7 +69,7 @@ export default function CenterCourses() {
   const handleDelete = async (course: Course) => {
     if (!window.confirm(`¿Eliminar el curso "${course.name}"?`)) return
     try {
-      await api.deleteCourse(course.id)
+      await api.deleteCourse(slug, course.id)
       await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo eliminar el curso')

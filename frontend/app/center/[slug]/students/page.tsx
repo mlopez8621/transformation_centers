@@ -24,14 +24,14 @@ export default function CenterStudents() {
   const load = async () => {
     const [tenants, coursesData, enrollmentsData] = await Promise.all([
       api.getTenants(),
-      api.getCourses(),
-      api.getEnrollments(),
+      api.getCourses(slug),
+      api.getEnrollments(slug),
     ])
     const centerData = tenants.find(t => t.slug === slug)
     if (!centerData) throw new Error('Centro no encontrado')
     setCenter(centerData)
-    setCourses(coursesData.filter(c => c.tenant === centerData.id))
-    setEnrollments(enrollmentsData.filter(e => e.tenant === centerData.id))
+    setCourses(coursesData)
+    setEnrollments(enrollmentsData)
   }
 
   useEffect(() => {
@@ -47,8 +47,7 @@ export default function CenterStudents() {
     setSaving(true)
     setError(null)
     try {
-      await api.createEnrollment({
-        tenant: center.id,
+      await api.createEnrollment(slug, {
         course: form.course,
         new_student_name: form.name,
         new_student_email: form.email,
@@ -118,7 +117,7 @@ export default function CenterStudents() {
                   <p className="font-medium text-gray-900">{enrollment.student_name}</p>
                   <p className="text-sm text-gray-500">{enrollment.student_email} · {courseName(enrollment.course)}</p>
                 </div>
-                <button type="button" onClick={async () => { await api.deleteEnrollment(enrollment.id); await load() }} className="text-sm text-red-600 hover:text-red-800">Quitar</button>
+                <button type="button" onClick={async () => { await api.deleteEnrollment(slug, enrollment.id); await load() }} className="text-sm text-red-600 hover:text-red-800">Quitar</button>
               </div>
             ))}
           </div>

@@ -4,6 +4,14 @@ from tenants.models import Membresia
 from .models import Program, Course, Enrollment, Schedule, TransformationCenter
 
 
+def validar_mismo_centro(serializer, objeto, mensaje):
+    """Rechaza referencias a objetos de otro centro distinto al de la petición."""
+    centro = serializer.context.get('centro')
+    if centro is not None and objeto.tenant_id != centro.id:
+        raise serializers.ValidationError(mensaje)
+    return objeto
+
+
 class ProgramSerializer(serializers.ModelSerializer):
     """Serializer para el modelo Program."""
 
@@ -14,7 +22,7 @@ class ProgramSerializer(serializers.ModelSerializer):
             'difficulty_level', 'prerequisites', 'is_active', 'tenant',
             'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'tenant', 'created_at', 'updated_at']
 
 
 class CourseSerializer(serializers.ModelSerializer):
@@ -32,7 +40,10 @@ class CourseSerializer(serializers.ModelSerializer):
             'max_students', 'current_students', 'status', 'instructor',
             'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'current_students', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'tenant', 'current_students', 'created_at', 'updated_at']
+
+    def validate_program(self, program):
+        return validar_mismo_centro(self, program, 'El programa no pertenece a este centro.')
 
     def create(self, validated_data):
         if not validated_data.get('center'):
@@ -73,7 +84,10 @@ class EnrollmentSerializer(serializers.ModelSerializer):
             'new_student_email', 'course', 'tenant', 'status', 'enrollment_date',
             'grade', 'notes',
         ]
-        read_only_fields = ['id', 'student_name', 'student_email', 'enrollment_date']
+        read_only_fields = ['id', 'tenant', 'student_name', 'student_email', 'enrollment_date']
+        # La unicidad estudiante + edición se valida en validate(): el estudiante
+        # puede no existir todavía y crearse a partir de new_student_email.
+        validators = []
 
     def get_student_name(self, obj):
         return obj.student.get_full_name() or obj.student.email
@@ -81,39 +95,42 @@ class EnrollmentSerializer(serializers.ModelSerializer):
     def get_student_email(self, obj):
         return obj.student.email
 
-    def _student_from_email(self, name, email):
-        User = get_user_model()
-        parts = (name or '').split()
-        user, created = User.objects.get_or_create(
-            email=email,
-            defaults={
-                'username': email,
-                'first_name': parts[0] if parts else '',
-                'last_name': ' '.join(parts[1:]) if len(parts) > 1 else '',
-            },
-        )
-        if created:
-            user.set_unusable_password()
-            user.save()
-        return user
-
-    def to_internal_value(self, data):
-        ret = super().to_internal_value(data)
-        if not ret.get('student') and ret.get('new_student_email'):
-            ret['student'] = self._student_from_email(
-                ret.get('new_student_name', ''),
-                ret['new_student_email'],
-            )
-        return ret
+    def validate_course(self, course):
+        return validar_mismo_centro(self, course, 'La edición no pertenece a este centro.')
 
     def validate(self, attrs):
         if self.instance is None and not attrs.get('student'):
-            raise serializers.ValidationError({'new_student_email': 'Indica el correo del estudiante.'})
+            email = attrs.get('new_student_email')
+            if not email:
+                raise serializers.ValidationError({'new_student_email': 'Indica el correo del estudiante.'})
+            attrs['student'] = get_user_model().objects.filter(email__iexact=email).first()
+
+        student = attrs.get('student', getattr(self.instance, 'student', None))
+        course = attrs.get('course', getattr(self.instance, 'course', None))
+        repetida = Enrollment.objects.filter(student=student, course=course)
+        if self.instance is not None:
+            repetida = repetida.exclude(pk=self.instance.pk)
+        if student is not None and repetida.exists():
+            raise serializers.ValidationError({'course': 'El estudiante ya está inscrito en esta edición.'})
         return attrs
 
+    def _student_from_email(self, name, email):
+        parts = (name or '').split()
+        user = get_user_model()(
+            username=email,
+            email=email,
+            first_name=parts[0] if parts else '',
+            last_name=' '.join(parts[1:]),
+        )
+        user.set_unusable_password()
+        user.save()
+        return user
+
     def create(self, validated_data):
-        validated_data.pop('new_student_name', None)
-        validated_data.pop('new_student_email', None)
+        name = validated_data.pop('new_student_name', '')
+        email = validated_data.pop('new_student_email', None)
+        if validated_data.get('student') is None:
+            validated_data['student'] = self._student_from_email(name, email)
         enrollment = super().create(validated_data)
         if not enrollment.student.is_superuser:
             Membresia.objects.get_or_create(
@@ -133,4 +150,4 @@ class ScheduleSerializer(serializers.ModelSerializer):
             'id', 'course', 'day_of_week', 'start_time', 'end_time',
             'classroom', 'tenant',
         ]
-        read_only_fields = ['id']
+        read_only_fields = ['id', 'tenant']

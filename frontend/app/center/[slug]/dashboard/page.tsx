@@ -30,9 +30,9 @@ export default function CenterDashboard() {
         // Obtener datos del centro
         const [tenants, programsData, coursesData, enrollmentsData] = await Promise.all([
           api.getTenants(),
-          api.getPrograms(),
-          api.getCourses(),
-          api.getEnrollments(),
+          api.getPrograms(slug),
+          api.getCourses(slug),
+          api.getEnrollments(slug),
         ])
         
         // Encontrar el centro por slug
@@ -42,15 +42,9 @@ export default function CenterDashboard() {
         }
         
         setCenter(centerData)
-        
-        // Filtrar datos por centro
-        const centerPrograms = programsData.filter(p => p.tenant === centerData.id)
-        const centerCourses = coursesData.filter(c => c.tenant === centerData.id)
-        const centerEnrollments = enrollmentsData.filter(e => e.tenant === centerData.id)
-        
-        setPrograms(centerPrograms)
-        setCourses(centerCourses)
-        setEnrollments(centerEnrollments)
+        setPrograms(programsData)
+        setCourses(coursesData)
+        setEnrollments(enrollmentsData)
         
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Error al cargar los datos')
