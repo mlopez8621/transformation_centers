@@ -278,3 +278,35 @@ class DirectorEdicion(TenantAwareModel):
     def quitar(cls, course):
         """Deja la edición sin director, conservando el historial."""
         return cls.objects.filter(course=course, hasta__isnull=True).update(hasta=timezone.now())
+
+
+class Persona(TenantAwareModel):
+    """Ficha de una persona en un centro. Es la misma a lo largo de Básico, Avanzado y PL.
+
+    El nombre y el correo viven en el usuario; aquí va lo propio del centro.
+    """
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='personas', verbose_name='Usuario')
+    celular = models.CharField(max_length=30, blank=True, verbose_name='Celular')
+    documento = models.CharField(max_length=30, blank=True, verbose_name='Documento')
+    notas = models.TextField(blank=True, verbose_name='Notas')
+    angel_nombre = models.CharField(max_length=200, blank=True, verbose_name='Nombre del ángel')
+    angel_celular = models.CharField(max_length=30, blank=True, verbose_name='Celular del ángel')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Fecha de Creación')
+    updated_at = models.DateTimeField(auto_now=True, verbose_name='Fecha de Actualización')
+
+    class Meta:
+        verbose_name = 'Persona'
+        verbose_name_plural = 'Personas'
+        ordering = ['user__first_name', 'user__last_name']
+        constraints = [
+            models.UniqueConstraint(fields=['tenant', 'user'], name='persona_unica_por_centro'),
+        ]
+
+    def __str__(self):
+        return self.user.get_full_name() or self.user.email
+
+    @classmethod
+    def de(cls, tenant, user):
+        persona, _ = cls.objects.get_or_create(tenant=tenant, user=user)
+        return persona
