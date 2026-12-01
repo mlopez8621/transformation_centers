@@ -1,5 +1,7 @@
 from django.contrib import admin
-from .models import TransformationCenter, Program, Course, DirectorEdicion, Enrollment, Entrenador, Schedule
+from .models import (
+    TransformationCenter, Program, Course, DirectorEdicion, Enrollment, Entrenador, Persona, Schedule,
+)
 
 
 @admin.register(TransformationCenter)
@@ -59,3 +61,11 @@ class DirectorEdicionAdmin(admin.ModelAdmin):
     list_filter = ('tenant', 'hasta')
     search_fields = ('course__name', 'entrenador__nombre')
     raw_id_fields = ('course', 'entrenador', 'asignado_por')
+
+
+@admin.register(Persona)
+class PersonaAdmin(admin.ModelAdmin):
+    list_display = ('user', 'tenant', 'celular', 'angel_nombre', 'angel_celular')
+    list_filter = ('tenant',)
+    search_fields = ('user__first_name', 'user__last_name', 'user__email', 'celular', 'angel_nombre')
+    raw_id_fields = ('user',)

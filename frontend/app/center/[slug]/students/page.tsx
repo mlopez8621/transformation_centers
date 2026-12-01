@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation'
 import { api, Course, Enrollment, Tenant } from '@/lib/api'
 import { useSesionRequerida } from '@/lib/useSesion'
 
-const emptyForm = { name: '', email: '', course: '' }
+const emptyForm = { name: '', email: '', celular: '', course: '', angel_nombre: '', angel_celular: '' }
 
 export default function CenterStudents() {
   const params = useParams()
@@ -51,6 +51,9 @@ export default function CenterStudents() {
         course: form.course,
         new_student_name: form.name,
         new_student_email: form.email,
+        new_student_celular: form.celular,
+        angel_nombre: form.angel_nombre,
+        angel_celular: form.angel_celular,
       })
       setShowForm(false)
       setForm(emptyForm)
@@ -90,12 +93,23 @@ export default function CenterStudents() {
               <p className="text-gray-600">Primero crea un curso. <button type="button" className="text-blue-600 underline" onClick={() => router.push(`/center/${slug}/courses`)}>Ir a cursos</button></p>
             ) : (
               <>
-                <input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Nombre" className="w-full rounded-md border border-gray-300 px-3 py-2" />
-                <input required type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="Correo" className="w-full rounded-md border border-gray-300 px-3 py-2" />
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Nombre" className="w-full rounded-md border border-gray-300 px-3 py-2" />
+                  <input required type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="Correo" className="w-full rounded-md border border-gray-300 px-3 py-2" />
+                  <input required type="tel" value={form.celular} onChange={e => setForm({ ...form, celular: e.target.value })} placeholder="Celular" className="w-full rounded-md border border-gray-300 px-3 py-2" />
+                </div>
                 <select required value={form.course} onChange={e => setForm({ ...form, course: e.target.value })} className="w-full rounded-md border border-gray-300 px-3 py-2">
                   <option value="">Selecciona un curso</option>
                   {courses.map(course => <option key={course.id} value={course.id}>{course.name}</option>)}
                 </select>
+                <fieldset className="rounded-md border border-gray-200 p-4">
+                  <legend className="px-1 text-sm font-medium text-gray-700">Ángel (quien lo invitó)</legend>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <input required value={form.angel_nombre} onChange={e => setForm({ ...form, angel_nombre: e.target.value })} placeholder="Nombre del ángel" className="w-full rounded-md border border-gray-300 px-3 py-2" />
+                    <input required type="tel" value={form.angel_celular} onChange={e => setForm({ ...form, angel_celular: e.target.value })} placeholder="Celular del ángel" className="w-full rounded-md border border-gray-300 px-3 py-2" />
+                  </div>
+                  <p className="mt-2 text-xs text-gray-500">Si la persona ya tiene ficha en el centro, se actualizan su celular y su ángel.</p>
+                </fieldset>
                 <div className="flex gap-3">
                   <button type="submit" disabled={saving} className="bg-purple-600 text-white px-4 py-2 rounded-md hover:bg-purple-700 disabled:opacity-60">{saving ? 'Guardando...' : 'Inscribir'}</button>
                   <button type="button" onClick={() => setShowForm(false)} className="bg-gray-100 px-4 py-2 rounded-md">Cancelar</button>
@@ -114,8 +128,19 @@ export default function CenterStudents() {
             {enrollments.map(enrollment => (
               <div key={enrollment.id} className="flex items-center justify-between px-6 py-4">
                 <div>
-                  <p className="font-medium text-gray-900">{enrollment.student_name}</p>
-                  <p className="text-sm text-gray-500">{enrollment.student_email} · {courseName(enrollment.course)}</p>
+                  {enrollment.persona ? (
+                    <button type="button" onClick={() => router.push(`/center/${slug}/personas?id=${enrollment.persona?.id}`)} className="font-medium text-gray-900 hover:text-purple-700 hover:underline">
+                      {enrollment.student_name}
+                    </button>
+                  ) : (
+                    <p className="font-medium text-gray-900">{enrollment.student_name}</p>
+                  )}
+                  <p className="text-sm text-gray-500">
+                    {enrollment.student_email}{enrollment.persona?.celular && ` · ${enrollment.persona.celular}`} · {courseName(enrollment.course)}
+                  </p>
+                  <p className="text-xs text-gray-400">
+                    Ángel: {enrollment.persona?.angel_nombre ? `${enrollment.persona.angel_nombre} · ${enrollment.persona.angel_celular}` : 'sin registrar'}
+                  </p>
                 </div>
                 <button type="button" onClick={async () => { await api.deleteEnrollment(slug, enrollment.id); await load() }} className="text-sm text-red-600 hover:text-red-800">Quitar</button>
               </div>
