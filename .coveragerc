@@ -1,0 +1,14 @@
+[run]
+source = .
+relative_files = True
+omit =
+    venv/*
+    */migrations/*
+    */tests.py
+    */tests/*
+    manage.py
+    setup_*.py
+    frontend/*
+
+[xml]
+output = coverage.xml

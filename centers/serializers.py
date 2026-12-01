@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
+from tenants.models import Membresia
 from .models import Program, Course, Enrollment, Schedule, TransformationCenter
 
 
@@ -114,7 +115,14 @@ class EnrollmentSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         validated_data.pop('new_student_name', None)
         validated_data.pop('new_student_email', None)
-        return super().create(validated_data)
+        enrollment = super().create(validated_data)
+        if not enrollment.student.is_superuser:
+            Membresia.objects.get_or_create(
+                tenant=enrollment.tenant,
+                user=enrollment.student,
+                role=Membresia.Rol.ESTUDIANTE,
+            )
+        return enrollment
 
 
 class ScheduleSerializer(serializers.ModelSerializer):
