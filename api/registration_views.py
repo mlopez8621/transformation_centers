@@ -2,7 +2,8 @@ from rest_framework import status, permissions
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from django.contrib.auth import get_user_model
-from tenants.models import Tenant
+from django.db import transaction
+from tenants.models import Membresia, Tenant
 from tenants.serializers import TenantSerializer
 import re
 
@@ -59,30 +60,36 @@ def register_center(request):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        # Crear el usuario administrador
-        admin_user = User.objects.create_user(
-            username=data['admin_email'],
-            email=data['admin_email'],
-            first_name=data['admin_name'].split()[0] if data['admin_name'] else '',
-            last_name=' '.join(data['admin_name'].split()[1:]) if len(data['admin_name'].split()) > 1 else '',
-            phone=data['admin_phone'],
-            role='admin'
-        )
-        
-        # Crear el centro
-        center_data = {
-            'name': data['name'],
-            'slug': data['slug'],
-            'description': data['description'],
-            'email': data['email'],
-            'phone': data['phone'],
-            'address': data['address'],
-            'city': data['city'],
-            'admin': admin_user,
-            'is_active': True
-        }
-        
-        center = Tenant.objects.create(**center_data)
+        with transaction.atomic():
+            # Crear el usuario administrador
+            admin_user = User.objects.create_user(
+                username=data['admin_email'],
+                email=data['admin_email'],
+                first_name=data['admin_name'].split()[0] if data['admin_name'] else '',
+                last_name=' '.join(data['admin_name'].split()[1:]) if len(data['admin_name'].split()) > 1 else '',
+                phone=data['admin_phone'],
+                role='admin'
+            )
+
+            # Crear el centro
+            center_data = {
+                'name': data['name'],
+                'slug': data['slug'],
+                'description': data['description'],
+                'email': data['email'],
+                'phone': data['phone'],
+                'address': data['address'],
+                'city': data['city'],
+                'admin': admin_user,
+                'is_active': True
+            }
+
+            center = Tenant.objects.create(**center_data)
+            Membresia.objects.create(
+                tenant=center,
+                user=admin_user,
+                role=Membresia.Rol.ADMIN_CENTRO,
+            )
         
         # Serializar y devolver el centro creado
         serializer = TenantSerializer(center)
