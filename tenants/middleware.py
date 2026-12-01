@@ -38,7 +38,6 @@ class TenantMiddleware(MiddlewareMixin):
                 raise Http404("Centro no encontrado")
     
     def process_view(self, request, view_func, view_args, view_kwargs):
-        # Agregar tenant al contexto de la vista solo para vistas personalizadas
-        # No agregar tenant a las vistas del admin de Django
-        if hasattr(request, 'tenant') and not request.path.startswith('/admin/'):
-            view_kwargs['tenant'] = request.tenant
+        # El tenant queda en request.tenant. No se inyecta en view_kwargs:
+        # las vistas de la API y los archivos estáticos no aceptan ese argumento.
+        return None

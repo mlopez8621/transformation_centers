@@ -155,3 +155,8 @@ CORS_ALLOW_ALL_METHODS = True
 
 # Custom user model
 AUTH_USER_MODEL = 'users.User'
+
+# Sesión: se cierra tras 15 minutos sin actividad
+SESSION_COOKIE_AGE = config('SESSION_COOKIE_AGE', default=15 * 60, cast=int)
+SESSION_SAVE_EVERY_REQUEST = True
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
