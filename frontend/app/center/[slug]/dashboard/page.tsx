@@ -3,11 +3,17 @@
 import { useState, useEffect } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { api, Tenant, Program, Course, Enrollment } from '@/lib/api'
+import { auth } from '@/lib/auth'
+import { useSesionRequerida } from '@/lib/useSesion'
 
 export default function CenterDashboard() {
   const params = useParams()
   const router = useRouter()
   const slug = params.slug as string
+  const sesion = useSesionRequerida({ slug })
+  const puedeConfigurar = Boolean(
+    sesion && (sesion.usuario.es_superadmin || auth.tieneRol(sesion, slug, ['ADMIN_CENTRO']))
+  )
   
   const [center, setCenter] = useState<Tenant | null>(null)
   const [programs, setPrograms] = useState<Program[]>([])
@@ -54,10 +60,10 @@ export default function CenterDashboard() {
       }
     }
 
-    if (slug) {
+    if (slug && sesion) {
       fetchCenterData()
     }
-  }, [slug])
+  }, [slug, sesion])
 
   if (loading) {
     return (
@@ -108,16 +114,21 @@ export default function CenterDashboard() {
               </div>
             </div>
             <div className="flex space-x-4">
+              {puedeConfigurar && (
+                <button
+                  type="button"
+                  onClick={() => router.push(`/center/${slug}/settings`)}
+                  className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 transition-colors"
+                >
+                  Configuración
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => router.push(`/center/${slug}/settings`)}
-                className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 transition-colors"
-              >
-                Configuración
-              </button>
-              <button
-                type="button"
-                onClick={() => router.push('/')}
+                onClick={() => {
+                  auth.logout()
+                  router.replace('/login')
+                }}
                 className="bg-gray-100 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-200 transition-colors"
               >
                 Salir

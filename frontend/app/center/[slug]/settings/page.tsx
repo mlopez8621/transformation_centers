@@ -3,11 +3,13 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { api, Tenant } from '@/lib/api'
+import { useSesionRequerida } from '@/lib/useSesion'
 
 export default function CenterSettings() {
   const params = useParams()
   const router = useRouter()
   const slug = params.slug as string
+  const sesion = useSesionRequerida({ slug, roles: ['ADMIN_CENTRO'] })
   const [center, setCenter] = useState<Tenant | null>(null)
   const [form, setForm] = useState({ name: '', description: '', email: '', phone: '', address: '', city: '' })
   const [loading, setLoading] = useState(true)
@@ -16,7 +18,7 @@ export default function CenterSettings() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!slug) return
+    if (!slug || !sesion) return
     api.getTenants()
       .then(tenants => {
         const centerData = tenants.find(t => t.slug === slug)
@@ -33,7 +35,7 @@ export default function CenterSettings() {
       })
       .catch(err => setError(err instanceof Error ? err.message : 'Error al cargar el centro'))
       .finally(() => setLoading(false))
-  }, [slug])
+  }, [slug, sesion])
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()

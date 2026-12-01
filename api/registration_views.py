@@ -2,6 +2,8 @@ from rest_framework import status, permissions
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from tenants.models import Membresia, Tenant
 from tenants.serializers import TenantSerializer
@@ -22,7 +24,8 @@ def register_center(request):
         # Validar datos requeridos
         required_fields = [
             'name', 'slug', 'description', 'email', 'phone',
-            'address', 'city', 'admin_name', 'admin_email', 'admin_phone'
+            'address', 'city', 'admin_name', 'admin_email', 'admin_phone',
+            'admin_password',
         ]
         
         for field in required_fields:
@@ -54,22 +57,31 @@ def register_center(request):
             )
         
         # Verificar si el email del administrador ya existe
-        if User.objects.filter(email=data['admin_email']).exists():
+        if User.objects.filter(email__iexact=data['admin_email']).exists():
             return Response(
                 {'error': 'Ya existe un usuario con este email'},
                 status=status.HTTP_400_BAD_REQUEST
             )
-        
-        with transaction.atomic():
-            # Crear el usuario administrador
-            admin_user = User.objects.create_user(
-                username=data['admin_email'],
-                email=data['admin_email'],
-                first_name=data['admin_name'].split()[0] if data['admin_name'] else '',
-                last_name=' '.join(data['admin_name'].split()[1:]) if len(data['admin_name'].split()) > 1 else '',
-                phone=data['admin_phone'],
-                role='admin'
+
+        nombres = data['admin_name'].split()
+        admin_user = User(
+            username=data['admin_email'],
+            email=data['admin_email'],
+            first_name=nombres[0] if nombres else '',
+            last_name=' '.join(nombres[1:]),
+            phone=data['admin_phone'],
+        )
+        try:
+            validate_password(data['admin_password'], user=admin_user)
+        except ValidationError as error:
+            return Response(
+                {'error': ' '.join(error.messages)},
+                status=status.HTTP_400_BAD_REQUEST
             )
+        admin_user.set_password(data['admin_password'])
+
+        with transaction.atomic():
+            admin_user.save()
 
             # Crear el centro
             center_data = {
