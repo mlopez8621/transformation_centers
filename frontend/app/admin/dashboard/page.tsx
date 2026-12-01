@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import { api, Tenant, Program, Course, Enrollment } from '@/lib/api'
 import { auth } from '@/lib/auth'
 
+const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8000'
+
 export default function AdminDashboard() {
   const router = useRouter()
   const [centers, setCenters] = useState<Tenant[]>([])
@@ -84,10 +86,7 @@ export default function AdminDashboard() {
     )
   }
 
-  const totalRevenue = enrollments.reduce((sum, enrollment) => {
-    const course = courses.find(c => c.id === enrollment.course)
-    return sum + (course ? course.price : 0)
-  }, 0)
+  const totalRevenue = 0
 
   const activeCenters = centers.filter(c => c.is_active).length
   const totalStudents = enrollments.length
@@ -111,7 +110,7 @@ export default function AdminDashboard() {
             </div>
             <div className="flex space-x-4">
               <button 
-                onClick={() => window.open('http://localhost:8000/admin/', '_blank')}
+                onClick={() => window.open(`${backendUrl}/admin/`, '_blank')}
                 className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 transition-colors"
               >
                 Django Admin
@@ -233,7 +232,7 @@ export default function AdminDashboard() {
                         Ver Dashboard
                       </button>
                       <button 
-                        onClick={() => window.open(`http://localhost:8000/admin/tenants/tenant/${center.id}/change/`, '_blank')}
+                        onClick={() => window.open(`${backendUrl}/admin/tenants/tenant/${center.id}/change/`, '_blank')}
                         className="bg-gray-600 text-white px-3 py-1 rounded-md hover:bg-gray-700 transition-colors text-sm"
                       >
                         Editar
@@ -252,7 +251,7 @@ export default function AdminDashboard() {
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Django Admin</h3>
             <p className="text-gray-600 mb-4">Acceso completo a la administración de Django</p>
             <button 
-              onClick={() => window.open('http://localhost:8000/admin/', '_blank')}
+              onClick={() => window.open(`${backendUrl}/admin/`, '_blank')}
               className="w-full bg-blue-600 text-white py-2 px-4 rounded-md hover:bg-blue-700 transition-colors"
             >
               Abrir Django Admin

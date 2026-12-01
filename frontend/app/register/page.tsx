@@ -65,7 +65,8 @@ export default function RegisterCenter() {
     setError(null)
 
     try {
-      const response = await fetch('http://localhost:8000/api/register/center/', {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api'
+      const response = await fetch(`${apiUrl.replace(/\/$/, '')}/register/center/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
