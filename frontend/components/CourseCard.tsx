@@ -1,6 +1,7 @@
 'use client';
 
 import { Course } from '@/lib/api';
+import { fecha } from '@/lib/formato';
 
 interface CourseCardProps {
   course: Course;
@@ -20,7 +21,7 @@ export default function CourseCard({ course }: CourseCardProps) {
       
       <div className="flex justify-between items-center">
         <div className="text-sm text-gray-500">
-          {new Date(course.start_date).toLocaleDateString('es-ES')}
+          {fecha(course.start_date)}
         </div>
         <button className="bg-purple-600 text-white px-4 py-2 rounded-md hover:bg-purple-700 transition-colors">
           Ver Detalles

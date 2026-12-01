@@ -150,7 +150,7 @@ export default function RegisterCenter() {
                     value={formData.name}
                     onChange={handleNameChange}
                     className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                    placeholder="Ej: Centro de Transformación Madrid"
+                    placeholder="Ej: Centro de Transformación Bogotá"
                   />
                 </div>
 
@@ -220,7 +220,7 @@ export default function RegisterCenter() {
                       value={formData.phone}
                       onChange={handleInputChange}
                       className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                      placeholder="+34 600 000 000"
+                      placeholder="+57 300 000 0000"
                     />
                   </div>
                 </div>
@@ -253,7 +253,7 @@ export default function RegisterCenter() {
                     value={formData.city}
                     onChange={handleInputChange}
                     className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                    placeholder="Madrid"
+                    placeholder="Bogotá"
                   />
                 </div>
               </div>
@@ -311,7 +311,7 @@ export default function RegisterCenter() {
                       value={formData.admin_phone}
                       onChange={handleInputChange}
                       className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                      placeholder="+34 600 000 000"
+                      placeholder="+57 300 000 0000"
                     />
                   </div>
                 </div>
