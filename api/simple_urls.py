@@ -1,9 +1,10 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from .simple_views import (
-    api_root, admin_login, SimpleTenantViewSet, SimpleProgramViewSet,
+    api_root, SimpleTenantViewSet, SimpleProgramViewSet,
     SimpleCourseViewSet, SimpleEnrollmentViewSet
 )
+from .auth_views import LoginView, LogoutView, MeView
 from .registration_views import register_center, check_slug_availability
 
 router = DefaultRouter()
@@ -14,7 +15,9 @@ router.register(r'enrollments', SimpleEnrollmentViewSet)
 
 urlpatterns = [
     path('', api_root, name='api-root'),
-    path('auth/admin-login/', admin_login, name='admin-login'),
+    path('auth/login/', LoginView.as_view(), name='auth-login'),
+    path('auth/logout/', LogoutView.as_view(), name='auth-logout'),
+    path('auth/me/', MeView.as_view(), name='auth-me'),
     path('register/center/', register_center, name='register-center'),
     path('check-slug/', check_slug_availability, name='check-slug'),
     path('', include(router.urls)),

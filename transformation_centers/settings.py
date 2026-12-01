@@ -132,14 +132,17 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # Django REST Framework
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
+        'users.authentication.TokenInactividadAuthentication',
         'rest_framework.authentication.SessionAuthentication',
-        'rest_framework.authentication.TokenAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
     ],
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,
+    'DEFAULT_THROTTLE_RATES': {
+        'login': config('LOGIN_THROTTLE_RATE', default='10/min'),
+    },
 }
 
 # CORS settings
@@ -160,3 +163,6 @@ AUTH_USER_MODEL = 'users.User'
 SESSION_COOKIE_AGE = config('SESSION_COOKIE_AGE', default=15 * 60, cast=int)
 SESSION_SAVE_EVERY_REQUEST = True
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+
+# Token de la API: se invalida tras el mismo tiempo sin uso que la sesión
+TOKEN_INACTIVIDAD_SEGUNDOS = config('TOKEN_INACTIVIDAD_SEGUNDOS', default=SESSION_COOKIE_AGE, cast=int)

@@ -16,13 +16,6 @@ class UserViewSet(viewsets.ModelViewSet):
     queryset = User.objects.all()
     serializer_class = UserSerializer
     permission_classes = [permissions.AllowAny]  # Permitir acceso público para desarrollo
-    
-    def get_queryset(self):
-        queryset = User.objects.all()
-        role = self.request.query_params.get('role', None)
-        if role:
-            queryset = queryset.filter(role=role)
-        return queryset
 
 
 class TransformationCenterViewSet(viewsets.ModelViewSet):
@@ -96,7 +89,7 @@ class CourseViewSet(viewsets.ModelViewSet):
             )
         
         try:
-            student = User.objects.get(id=student_id, role='student')
+            student = User.objects.get(id=student_id)
         except User.DoesNotExist:
             return Response(
                 {'error': 'Student not found'}, 

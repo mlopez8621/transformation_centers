@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { auth } from '@/lib/auth'
 
 interface CenterRegistration {
   name: string
@@ -14,6 +15,7 @@ interface CenterRegistration {
   admin_name: string
   admin_email: string
   admin_phone: string
+  admin_password: string
 }
 
 export default function RegisterCenter() {
@@ -28,8 +30,10 @@ export default function RegisterCenter() {
     city: '',
     admin_name: '',
     admin_email: '',
-    admin_phone: ''
+    admin_phone: '',
+    admin_password: ''
   })
+  const [passwordConfirm, setPasswordConfirm] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -61,8 +65,12 @@ export default function RegisterCenter() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setLoading(true)
     setError(null)
+    if (formData.admin_password !== passwordConfirm) {
+      setError('Las contraseñas no coinciden')
+      return
+    }
+    setLoading(true)
 
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api'
@@ -80,7 +88,7 @@ export default function RegisterCenter() {
       }
 
       const result = await response.json()
-      // Redirigir al dashboard del centro recién creado
+      await auth.login(formData.admin_email, formData.admin_password)
       router.push(`/center/${result.slug}/dashboard`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al registrar el centro')
@@ -304,6 +312,43 @@ export default function RegisterCenter() {
                       onChange={handleInputChange}
                       className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                       placeholder="+34 600 000 000"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="admin_password" className="block text-sm font-medium text-gray-700">
+                      Contraseña *
+                    </label>
+                    <input
+                      type="password"
+                      name="admin_password"
+                      id="admin_password"
+                      autoComplete="new-password"
+                      required
+                      minLength={8}
+                      value={formData.admin_password}
+                      onChange={handleInputChange}
+                      className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                    />
+                    <p className="mt-1 text-xs text-gray-500">
+                      Mínimo 8 caracteres; no puede ser solo números ni una contraseña común.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label htmlFor="admin_password_confirm" className="block text-sm font-medium text-gray-700">
+                      Confirmar contraseña *
+                    </label>
+                    <input
+                      type="password"
+                      id="admin_password_confirm"
+                      autoComplete="new-password"
+                      required
+                      value={passwordConfirm}
+                      onChange={(e) => setPasswordConfirm(e.target.value)}
+                      className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                     />
                   </div>
                 </div>

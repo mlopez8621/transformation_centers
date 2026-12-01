@@ -3,6 +3,7 @@
 import { useState, useEffect, FormEvent } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { api, Program, Tenant } from '@/lib/api'
+import { useSesionRequerida } from '@/lib/useSesion'
 
 const emptyForm = {
   name: '',
@@ -25,6 +26,7 @@ export default function CenterPrograms() {
   const params = useParams()
   const router = useRouter()
   const slug = params.slug as string
+  const sesion = useSesionRequerida({ slug })
 
   const [center, setCenter] = useState<Tenant | null>(null)
   const [programs, setPrograms] = useState<Program[]>([])
@@ -48,11 +50,11 @@ export default function CenterPrograms() {
   }
 
   useEffect(() => {
-    if (!slug) return
+    if (!slug || !sesion) return
     load()
       .catch(err => setError(err instanceof Error ? err.message : 'Error al cargar los datos'))
       .finally(() => setLoading(false))
-  }, [slug])
+  }, [slug, sesion])
 
   const openCreate = () => {
     setEditingId(null)
