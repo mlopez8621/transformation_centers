@@ -1,15 +1,16 @@
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action, api_view, permission_classes
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
-from django.db.models import Prefetch, ProtectedError, Q
+from django.db import transaction
+from django.db.models import Prefetch, Q
 from django.http import JsonResponse
 from tenants.models import Tenant
-from centers.models import Program, Course, DirectorEdicion, Enrollment, Entrenador, Persona
+from centers.models import Program, Course, DirectorEdicion, Enrollment, Entrenador, Pago, Persona
 from tenants.serializers import TenantSerializer
 from centers.serializers import (
-    AsignarDirectorSerializer, CourseSerializer, DirectorEdicionSerializer,
-    EnrollmentSerializer, EntrenadorSerializer, PersonaSerializer, ProgramSerializer,
+    AsignarDirectorSerializer, CourseSerializer, DirectorEdicionSerializer, EnrollmentSerializer,
+    EntrenadorSerializer, PagoSerializer, PersonaSerializer, ProgramSerializer,
 )
 from .centro import CentroViewSet, PermisoTenant, Rol
 
@@ -32,6 +33,7 @@ def api_root(request):
             'enrollments': '/api/enrollments/',
             'entrenadores': '/api/entrenadores/',
             'personas': '/api/personas/',
+            'pagos': '/api/pagos/',
         }
     })
 
@@ -63,6 +65,7 @@ class SimpleCourseViewSet(CentroViewSet):
     """Ediciones del centro. Las gestiona el administrador del centro."""
     queryset = Course.objects.select_related('program').prefetch_related('directores__entrenador')
     serializer_class = CourseSerializer
+    mensaje_protegido = 'La edición tiene pagos registrados; no se puede eliminar.'
 
     @action(detail=True, methods=['post', 'delete'])
     def director(self, request, pk=None):
@@ -96,20 +99,49 @@ class EntrenadorViewSet(CentroViewSet):
             queryset = queryset.filter(activo=True)
         return queryset
 
-    def perform_destroy(self, instance):
-        try:
-            instance.delete()
-        except ProtectedError:
-            raise ValidationError(
-                {'detail': 'Este entrenador ya dirigió ediciones. Desactívalo en lugar de eliminarlo.'}
-            )
+    mensaje_protegido = 'Este entrenador ya dirigió ediciones. Desactívalo en lugar de eliminarlo.'
 
 
 class SimpleEnrollmentViewSet(CentroViewSet):
     """Inscripciones del centro. Las gestionan el administrador y registro."""
-    queryset = Enrollment.objects.select_related('student', 'course').prefetch_related('student__personas')
+    queryset = Enrollment.objects.select_related('student', 'course').prefetch_related('student__personas', 'pagos')
     serializer_class = EnrollmentSerializer
     roles_escritura = (Rol.ADMIN_CENTRO, Rol.REGISTRO)
+    mensaje_protegido = 'La inscripción tiene pagos registrados; no se puede eliminar.'
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        params = self.request.query_params
+        if params.get('course'):
+            queryset = queryset.filter(course_id=params['course'])
+        if params.get('estado_pago'):
+            queryset = queryset.filter(estado_pago=params['estado_pago'])
+        return queryset
+
+
+class PagoViewSet(CentroViewSet):
+    """Abonos de las inscripciones. Oficina los registra; solo el administrador del centro los elimina."""
+    queryset = Pago.objects.select_related('registrado_por')
+    serializer_class = PagoSerializer
+    roles_escritura = (Rol.ADMIN_CENTRO, Rol.REGISTRO)
+    http_method_names = ['get', 'post', 'delete', 'head', 'options']
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        inscripcion = self.request.query_params.get('inscripcion')
+        return queryset.filter(inscripcion_id=inscripcion) if inscripcion else queryset
+
+    def perform_create(self, serializer):
+        serializer.save(tenant=self.centro, registrado_por=self.request.user)
+
+    def perform_destroy(self, instance):
+        user = self.request.user
+        if not (user.es_superadmin or user.tiene_rol(self.centro, Rol.ADMIN_CENTRO)):
+            raise PermissionDenied('Solo el administrador del centro elimina pagos.')
+        inscripcion = instance.inscripcion
+        with transaction.atomic():
+            instance.delete()
+            inscripcion.actualizar_estado_pago()
 
 
 class PersonaViewSet(CentroViewSet):

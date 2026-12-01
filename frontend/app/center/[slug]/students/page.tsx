@@ -2,16 +2,30 @@
 
 import { useEffect, useState, FormEvent } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { api, Course, Enrollment, Tenant } from '@/lib/api'
+import { api, Course, Enrollment, ESTADOS_PAGO, EstadoPago, Tenant } from '@/lib/api'
+import { auth } from '@/lib/auth'
+import { pesos } from '@/lib/formato'
 import { useSesionRequerida } from '@/lib/useSesion'
+import PagosInscripcion from './PagosInscripcion'
 
-const emptyForm = { name: '', email: '', celular: '', course: '', angel_nombre: '', angel_celular: '' }
+const emptyForm = { name: '', email: '', celular: '', course: '', valor: 0, angel_nombre: '', angel_celular: '' }
+
+const coloresEstado: Record<EstadoPago, string> = {
+  PENDIENTE: 'bg-red-100 text-red-800',
+  ACUERDO: 'bg-yellow-100 text-yellow-800',
+  COMPLETO: 'bg-green-100 text-green-800',
+}
 
 export default function CenterStudents() {
   const params = useParams()
   const router = useRouter()
   const slug = params.slug as string
   const sesion = useSesionRequerida({ slug })
+  const esAdmin = Boolean(
+    sesion && (sesion.usuario.es_superadmin || auth.tieneRol(sesion, slug, ['ADMIN_CENTRO']))
+  )
+  const [filtroEstado, setFiltroEstado] = useState<EstadoPago | ''>('')
+  const [abierta, setAbierta] = useState<number | string | null>(null)
   const [center, setCenter] = useState<Tenant | null>(null)
   const [courses, setCourses] = useState<Course[]>([])
   const [enrollments, setEnrollments] = useState<Enrollment[]>([])
@@ -54,6 +68,7 @@ export default function CenterStudents() {
         new_student_celular: form.celular,
         angel_nombre: form.angel_nombre,
         angel_celular: form.angel_celular,
+        valor: Number(form.valor),
       })
       setShowForm(false)
       setForm(emptyForm)
@@ -66,6 +81,37 @@ export default function CenterStudents() {
   }
 
   const courseName = (id: number | string) => courses.find(course => String(course.id) === String(id))?.name || 'Curso'
+
+  const elegirCurso = (id: string) => {
+    const curso = courses.find(course => String(course.id) === id)
+    setForm({ ...form, course: id, valor: curso?.valor ?? 0 })
+  }
+
+  const cambiarValor = async (enrollment: Enrollment) => {
+    const texto = window.prompt(`Nuevo valor para ${enrollment.student_name} (pesos):`, String(enrollment.valor))
+    if (texto === null) return
+    const valor = Number(texto.replaceAll(/\D/g, ''))
+    setError(null)
+    try {
+      await api.updateEnrollment(slug, enrollment.id, { valor })
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo cambiar el valor')
+    }
+  }
+
+  const quitar = async (enrollment: Enrollment) => {
+    if (!window.confirm(`¿Quitar la inscripción de ${enrollment.student_name}?`)) return
+    setError(null)
+    try {
+      await api.deleteEnrollment(slug, enrollment.id)
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo quitar la inscripción')
+    }
+  }
+
+  const visibles = filtroEstado ? enrollments.filter(e => e.estado_pago === filtroEstado) : enrollments
 
   if (loading) return <div className="min-h-screen bg-gray-50 flex items-center justify-center"><p>Cargando estudiantes...</p></div>
   if (!center) return <div className="min-h-screen bg-gray-50 flex items-center justify-center"><p>{error || 'Centro no encontrado'}</p></div>
@@ -98,10 +144,15 @@ export default function CenterStudents() {
                   <input required type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="Correo" className="w-full rounded-md border border-gray-300 px-3 py-2" />
                   <input required type="tel" value={form.celular} onChange={e => setForm({ ...form, celular: e.target.value })} placeholder="Celular" className="w-full rounded-md border border-gray-300 px-3 py-2" />
                 </div>
-                <select required value={form.course} onChange={e => setForm({ ...form, course: e.target.value })} className="w-full rounded-md border border-gray-300 px-3 py-2">
-                  <option value="">Selecciona un curso</option>
-                  {courses.map(course => <option key={course.id} value={course.id}>{course.name}</option>)}
-                </select>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <select required value={form.course} onChange={e => elegirCurso(e.target.value)} className="md:col-span-2 w-full rounded-md border border-gray-300 px-3 py-2">
+                    <option value="">Selecciona un curso</option>
+                    {courses.map(course => <option key={course.id} value={course.id}>{course.name} · {pesos(course.valor)}</option>)}
+                  </select>
+                  <label className="block text-sm text-gray-700">Valor a pagar (pesos)
+                    <input required type="number" min={0} value={form.valor} onChange={e => setForm({ ...form, valor: Number(e.target.value) })} className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2" />
+                  </label>
+                </div>
                 <fieldset className="rounded-md border border-gray-200 p-4">
                   <legend className="px-1 text-sm font-medium text-gray-700">Ángel (quien lo invitó)</legend>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -124,9 +175,19 @@ export default function CenterStudents() {
             <button type="button" onClick={() => setShowForm(true)} className="bg-purple-600 text-white px-4 py-2 rounded-md hover:bg-purple-700">Inscribir estudiante</button>
           </div>
         ) : (
+          <>
+          <div className="mb-4 flex items-center gap-3">
+            <label htmlFor="filtro-estado" className="text-sm text-gray-700">Estado de pago</label>
+            <select id="filtro-estado" value={filtroEstado} onChange={e => setFiltroEstado(e.target.value as EstadoPago | '')} className="rounded-md border border-gray-300 px-3 py-1 text-sm">
+              <option value="">Todos</option>
+              {Object.entries(ESTADOS_PAGO).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+            <span className="text-sm text-gray-500">{visibles.length} de {enrollments.length}</span>
+          </div>
           <div className="bg-white rounded-lg shadow divide-y">
-            {enrollments.map(enrollment => (
-              <div key={enrollment.id} className="flex items-center justify-between px-6 py-4">
+            {visibles.map(enrollment => (
+              <div key={enrollment.id} className="px-6 py-4">
+              <div className="flex items-start justify-between gap-4">
                 <div>
                   {enrollment.persona ? (
                     <button type="button" onClick={() => router.push(`/center/${slug}/personas?id=${enrollment.persona?.id}`)} className="font-medium text-gray-900 hover:text-purple-700 hover:underline">
@@ -142,10 +203,30 @@ export default function CenterStudents() {
                     Ángel: {enrollment.persona?.angel_nombre ? `${enrollment.persona.angel_nombre} · ${enrollment.persona.angel_celular}` : 'sin registrar'}
                   </p>
                 </div>
-                <button type="button" onClick={async () => { await api.deleteEnrollment(slug, enrollment.id); await load() }} className="text-sm text-red-600 hover:text-red-800">Quitar</button>
+                <div className="text-right space-y-1">
+                  <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${coloresEstado[enrollment.estado_pago]}`}>
+                    {ESTADOS_PAGO[enrollment.estado_pago]}
+                  </span>
+                  <p className="text-sm text-gray-700">
+                    {pesos(enrollment.pagado)} de {pesos(enrollment.valor)}
+                    {esAdmin && <button type="button" onClick={() => void cambiarValor(enrollment)} className="ml-2 text-xs text-blue-600 hover:underline">cambiar valor</button>}
+                  </p>
+                  {enrollment.saldo > 0 && <p className="text-xs text-gray-500">Falta {pesos(enrollment.saldo)}</p>}
+                  <div className="space-x-3">
+                    <button type="button" onClick={() => setAbierta(abierta === enrollment.id ? null : enrollment.id)} className="text-sm text-purple-600 hover:underline">
+                      {abierta === enrollment.id ? 'Ocultar pagos' : 'Pagos'}
+                    </button>
+                    <button type="button" onClick={() => void quitar(enrollment)} className="text-sm text-red-600 hover:text-red-800">Quitar</button>
+                  </div>
+                </div>
+              </div>
+              {abierta === enrollment.id && (
+                <PagosInscripcion centro={slug} inscripcion={enrollment} puedeEliminar={esAdmin} onCambio={load} />
+              )}
               </div>
             ))}
           </div>
+          </>
         )}
       </main>
     </div>

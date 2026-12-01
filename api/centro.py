@@ -1,3 +1,4 @@
+from django.db.models import ProtectedError
 from rest_framework import exceptions, permissions, viewsets
 
 from tenants.models import Membresia
@@ -53,6 +54,14 @@ class CentroViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(tenant=self.centro)
+
+    mensaje_protegido = 'No se puede eliminar porque tiene registros asociados.'
+
+    def perform_destroy(self, instance):
+        try:
+            instance.delete()
+        except ProtectedError:
+            raise exceptions.ValidationError({'detail': self.mensaje_protegido})
 
 
 class PermisoTenant(permissions.BasePermission):
