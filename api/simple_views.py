@@ -5,6 +5,7 @@ from tenants.models import Tenant
 from centers.models import Program, Course, Enrollment
 from tenants.serializers import TenantSerializer
 from centers.serializers import ProgramSerializer, CourseSerializer, EnrollmentSerializer
+from .centro import CentroViewSet, PermisoTenant, Rol
 
 
 @api_view(['GET'])
@@ -28,36 +29,36 @@ def api_root(request):
 
 
 class SimpleTenantViewSet(viewsets.ModelViewSet):
-    """
-    ViewSet simple para tenants
-    """
+    """Centros: el superadmin ve todos; los demás, solo aquellos donde tienen membresía activa."""
     queryset = Tenant.objects.all()
     serializer_class = TenantSerializer
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated, PermisoTenant]
+
+    def get_queryset(self):
+        user = self.request.user
+        if user.es_superadmin:
+            return Tenant.objects.all()
+        return Tenant.objects.filter(
+            is_active=True,
+            membresias__user=user,
+            membresias__is_active=True,
+        ).distinct()
 
 
-class SimpleProgramViewSet(viewsets.ModelViewSet):
-    """
-    ViewSet simple para programas
-    """
+class SimpleProgramViewSet(CentroViewSet):
+    """Programas del centro. Los gestiona el administrador del centro."""
     queryset = Program.objects.all()
     serializer_class = ProgramSerializer
-    permission_classes = [permissions.AllowAny]
 
 
-class SimpleCourseViewSet(viewsets.ModelViewSet):
-    """
-    ViewSet simple para cursos
-    """
-    queryset = Course.objects.all()
+class SimpleCourseViewSet(CentroViewSet):
+    """Ediciones del centro. Las gestiona el administrador del centro."""
+    queryset = Course.objects.select_related('program')
     serializer_class = CourseSerializer
-    permission_classes = [permissions.AllowAny]
 
 
-class SimpleEnrollmentViewSet(viewsets.ModelViewSet):
-    """
-    ViewSet simple para inscripciones
-    """
-    queryset = Enrollment.objects.all()
+class SimpleEnrollmentViewSet(CentroViewSet):
+    """Inscripciones del centro. Las gestionan el administrador y registro."""
+    queryset = Enrollment.objects.select_related('student', 'course')
     serializer_class = EnrollmentSerializer
-    permission_classes = [permissions.AllowAny]
+    roles_escritura = (Rol.ADMIN_CENTRO, Rol.REGISTRO)
