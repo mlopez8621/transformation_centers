@@ -8,14 +8,17 @@ from django.http import JsonResponse
 from tenants.models import Tenant
 from centers.asistencia import alertas_de_desercion, planilla_del_dia
 from centers.camino import Etapa, camino_de
+from centers.grupos import datos_estudiante, grupos_de_edicion, inscripciones_del_grupo, repartir
 from centers.models import (
-    Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion, Pago, Persona,
+    Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion, NotaObservador, Pago,
+    Persona,
 )
 from tenants.serializers import TenantSerializer
 from centers.serializers import (
-    AsignarDirectorSerializer, CourseSerializer, DiaEdicionSerializer, DirectorEdicionSerializer,
-    EnrollmentSerializer, EntrenadorSerializer, GenerarDiasSerializer, LlamadaInvitacionSerializer,
-    MarcarAsistenciaSerializer, PagoSerializer, PersonaSerializer, ProgramSerializer, datos_prospecto,
+    AsignarDirectorSerializer, AsignarStaffSerializer, CourseSerializer, DiaEdicionSerializer,
+    DirectorEdicionSerializer, EnrollmentSerializer, EntrenadorSerializer, GenerarDiasSerializer,
+    LlamadaInvitacionSerializer, MarcarAsistenciaSerializer, NotaObservadorSerializer, PagoSerializer,
+    PersonaSerializer, ProgramSerializer, RepartirStaffSerializer, datos_prospecto,
 )
 from .centro import CentroViewSet, PermisoTenant, Rol
 
@@ -48,6 +51,8 @@ def api_root(request):
             'llamadas_invitacion': '/api/llamadas-invitacion/',
             'dias': '/api/dias/',
             'alertas_desercion': '/api/alertas-desercion/',
+            'mi_grupo': '/api/mi-grupo/',
+            'notas': '/api/notas/',
         }
     })
 
@@ -117,6 +122,28 @@ class SimpleCourseViewSet(CentroViewSet):
                 DiaEdicion.renumerar(edicion)
         return Response(DiaEdicionSerializer(edicion.dias.order_by('fecha'), many=True).data)
 
+    @action(detail=True, methods=['get'])
+    def grupos(self, request, pk=None):
+        return Response(grupos_de_edicion(self.get_object()))
+
+    @action(detail=True, methods=['post'], url_path='asignar-staff')
+    def asignar_staff(self, request, pk=None):
+        """Mueve inscripciones al grupo de un staff, o las deja sin staff."""
+        edicion = self.get_object()
+        entrada = AsignarStaffSerializer(data=request.data, context={'edicion': edicion})
+        entrada.is_valid(raise_exception=True)
+        entrada.asignar()
+        return Response(grupos_de_edicion(edicion))
+
+    @action(detail=True, methods=['post'], url_path='repartir-staff')
+    def repartir_staff(self, request, pk=None):
+        """Reparte a quienes no tienen staff entre los indicados, equilibrando los grupos."""
+        edicion = self.get_object()
+        entrada = RepartirStaffSerializer(data=request.data, context={'edicion': edicion})
+        entrada.is_valid(raise_exception=True)
+        repartir(edicion, entrada.validated_data['staff'])
+        return Response(grupos_de_edicion(edicion))
+
 
 class EntrenadorViewSet(CentroViewSet):
     """Directorio de entrenadores del centro. Lo gestiona el administrador del centro."""
@@ -137,7 +164,7 @@ class SimpleEnrollmentViewSet(CentroViewSet):
     queryset = Enrollment.objects.select_related('student', 'course').prefetch_related('student__personas', 'pagos')
     serializer_class = EnrollmentSerializer
     roles_escritura = (Rol.ADMIN_CENTRO, Rol.REGISTRO)
-    mensaje_protegido = 'La inscripción tiene pagos registrados; no se puede eliminar.'
+    mensaje_protegido = 'La inscripción tiene pagos o notas registradas; no se puede eliminar.'
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -271,6 +298,67 @@ class AlertaDesercionViewSet(CentroViewSet):
 
     def retrieve(self, request, *args, **kwargs):
         raise MethodNotAllowed(request.method)
+
+
+def ve_todos_los_grupos(user, centro):
+    return user.es_superadmin or user.tiene_rol(centro, Rol.ADMIN_CENTRO)
+
+
+class MiGrupoViewSet(CentroViewSet):
+    """Estudiantes a cargo de quien consulta, de la edición más reciente a la más antigua. `?course=` filtra."""
+    queryset = Enrollment.objects.all()
+    http_method_names = ['get', 'head', 'options']
+    roles_lectura = (Rol.ADMIN_CENTRO, Rol.STAFF)
+
+    def list(self, request, *args, **kwargs):
+        if self.centro is None:
+            raise ValidationError({'detail': 'Indica el centro en el encabezado X-Centro.'})
+        inscripciones = inscripciones_del_grupo().filter(tenant=self.centro, staff=request.user)
+        if request.query_params.get('course'):
+            inscripciones = inscripciones.filter(course_id=request.query_params['course'])
+        inscripciones = inscripciones.order_by('-course__start_date', 'student__first_name', 'student__last_name')
+        filas = [datos_estudiante(i) for i in inscripciones]
+        return Response({'count': len(filas), 'results': filas})
+
+    def retrieve(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)
+
+
+class NotaObservadorViewSet(CentroViewSet):
+    """Notas del observador. El staff ve y escribe las de su grupo; el administrador, todas.
+
+    Solo quien la escribió o el administrador del centro la elimina.
+    """
+    queryset = NotaObservador.objects.select_related('autor', 'inscripcion__course')
+    serializer_class = NotaObservadorSerializer
+    roles_lectura = (Rol.ADMIN_CENTRO, Rol.STAFF)
+    roles_escritura = (Rol.ADMIN_CENTRO, Rol.STAFF)
+    http_method_names = ['get', 'post', 'delete', 'head', 'options']
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        user = self.request.user
+        if not ve_todos_los_grupos(user, self.centro):
+            queryset = queryset.filter(inscripcion__staff=user)
+        params = self.request.query_params
+        if params.get('inscripcion'):
+            queryset = queryset.filter(inscripcion_id=params['inscripcion'])
+        if params.get('persona'):
+            queryset = queryset.filter(inscripcion__student__personas__id=params['persona'])
+        return queryset
+
+    def perform_create(self, serializer):
+        user = self.request.user
+        inscripcion = serializer.validated_data['inscripcion']
+        if not ve_todos_los_grupos(user, self.centro) and inscripcion.staff_id != user.id:
+            raise PermissionDenied('Solo puedes anotar a estudiantes de tu grupo.')
+        serializer.save(tenant=self.centro, autor=user)
+
+    def perform_destroy(self, instance):
+        user = self.request.user
+        if not (instance.autor_id == user.id or ve_todos_los_grupos(user, self.centro)):
+            raise PermissionDenied('Solo quien la escribió o el administrador del centro elimina la nota.')
+        instance.delete()
 
 
 class PagoViewSet(CentroViewSet):

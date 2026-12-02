@@ -20,6 +20,7 @@ export default function CenterLlegada() {
   const veePanel = Boolean(
     sesion && (sesion.usuario.es_superadmin || auth.tieneRol(sesion, slug, ROLES_PANEL_CENTRO))
   )
+  const esStaff = Boolean(sesion && auth.tieneRol(sesion, slug, ['STAFF']))
 
   const [center, setCenter] = useState<Tenant | null>(null)
   const [ediciones, setEdiciones] = useState<Course[]>([])
@@ -132,6 +133,9 @@ export default function CenterLlegada() {
             </div>
           </div>
           <div className="flex gap-3">
+            {esStaff && (
+              <button type="button" onClick={() => router.push(`/center/${slug}/mi-grupo`)} className="bg-indigo-50 text-indigo-700 px-4 py-2 rounded-md hover:bg-indigo-100">Mi grupo</button>
+            )}
             <button type="button" onClick={() => router.push(`/center/${slug}/alertas`)} className="bg-red-50 text-red-700 px-4 py-2 rounded-md hover:bg-red-100">Alertas de deserción</button>
             {!veePanel && (
               <button type="button" onClick={() => { auth.logout(); router.replace('/login') }} className="bg-gray-100 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-200">Salir</button>
