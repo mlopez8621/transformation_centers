@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useParams, useRouter } from 'next/navigation'
+import CambiarClave from '@/components/CambiarClave'
 import { api, Tenant, Program, Course, Enrollment } from '@/lib/api'
 import { auth } from '@/lib/auth'
 import { pesos } from '@/lib/formato'
@@ -284,8 +285,8 @@ export default function CenterDashboard() {
           </div>
 
           <div className="bg-white rounded-lg shadow p-6">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Grupos de staff</h3>
-            <p className="text-gray-600 mb-4">A quién acompaña cada staff en la edición</p>
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">Grupos</h3>
+            <p className="text-gray-600 mb-4">A quién acompaña cada staff o senior en la edición</p>
             <button
               type="button"
               onClick={() => router.push(`/center/${slug}/grupos`)}
@@ -306,6 +307,20 @@ export default function CenterDashboard() {
               Ver Calendario
             </button>
           </div>
+
+          {puedeConfigurar && (
+            <div className="bg-white rounded-lg shadow p-6">
+              <h3 className="text-lg font-semibold text-gray-900 mb-4">Equipo del centro</h3>
+              <p className="text-gray-600 mb-4">Oficina, staff (Básico y Avanzado) y senior (Programa de Liderazgo)</p>
+              <button
+                type="button"
+                onClick={() => router.push(`/center/${slug}/equipo`)}
+                className="w-full bg-indigo-600 text-white py-2 px-4 rounded-md hover:bg-indigo-700 transition-colors"
+              >
+                Ver Equipo
+              </button>
+            </div>
+          )}
 
           {puedeConfigurar && (
             <div className="bg-white rounded-lg shadow p-6">
@@ -382,6 +397,10 @@ export default function CenterDashboard() {
             </div>
           </div>
         </div>
+
+        <section className="mt-8 bg-white rounded-lg shadow p-6 max-w-md">
+          <CambiarClave />
+        </section>
       </main>
     </div>
   )

@@ -21,7 +21,7 @@ El documento de requerimientos original está en `REQUERIMIENTOS.md`. Este manua
 11. [Prospectos y llamadas de invitación](#11-prospectos-y-llamadas-de-invitación)
 12. [Llegada del día](#12-llegada-del-día)
 13. [Alertas de deserción](#13-alertas-de-deserción)
-14. [Grupos de staff](#14-grupos-de-staff)
+14. [Grupos de staff y senior](#14-grupos-de-staff-y-senior)
 15. [Mi grupo y notas del observador](#15-mi-grupo-y-notas-del-observador)
 16. [Llamadas de seguimiento](#16-llamadas-de-seguimiento)
 17. [Mensajes](#17-mensajes)
@@ -56,7 +56,8 @@ El centro ofrece tres procesos, en este orden:
 | Persona | La ficha única de alguien en el centro. Se conserva a lo largo de todo su camino. |
 | Estudiante | Persona inscrita en una edición que puede entrar a la sala (pago completo o acuerdo). |
 | Prospecto | Persona que no siguió al siguiente entrenamiento y se puede invitar. |
-| Staff | Quien acompaña a un grupo de estudiantes. En el PL se le dice *senior*. |
+| Staff | Quien acompaña a un grupo de estudiantes del Básico o del Avanzado. |
+| Senior | Quien acompaña a un grupo de estudiantes del Programa de Liderazgo. Es un rol aparte; una persona puede ser staff y senior. |
 | Entrenador | Quien dirige la sala. Está en un directorio y **no entra** a la aplicación. |
 | Director | El entrenador asignado a una edición. |
 | Ángel | Quien invitó al estudiante: nombre y celular. |
@@ -166,7 +167,7 @@ El usuario se identifica por **correo**, escrito tal como está guardado:
 .\venv\Scripts\python manage.py changepassword MICHELINI19A@gmail.com
 ```
 
-Pide la clave nueva dos veces (no se ve al escribir). Para un estudiante también se puede generar una clave nueva desde su ficha (ver [sección 9](#acceso-a-su-pantalla-clave-del-estudiante)).
+Pide la clave nueva dos veces (no se ve al escribir). Para un estudiante también se puede generar una clave nueva desde su ficha (ver [sección 9](#acceso-a-su-pantalla-clave-del-estudiante)); para oficina, staff y senior, desde *Equipo del centro* (ver [sección 7](#equipo-del-centro-equipo)).
 
 ---
 
@@ -179,7 +180,8 @@ Solo estos perfiles tienen usuario y clave. Un mismo usuario puede tener roles d
 | Administrador del sistema | superadmin | `/admin/dashboard` |
 | Administrador del centro | `ADMIN_CENTRO` | `/center/{centro}/dashboard` |
 | Oficina | `REGISTRO` | `/center/{centro}/dashboard` |
-| Staff | `STAFF` | `/center/{centro}/mi-grupo` |
+| Staff (Básico y Avanzado) | `STAFF` | `/center/{centro}/mi-grupo` |
+| Senior (Programa de Liderazgo) | `SENIOR` | `/center/{centro}/mi-grupo` |
 | Estudiante | `ESTUDIANTE` | `/estudiante/{centro}` |
 
 El entrenador **no** tiene usuario: solo está en el directorio.
@@ -188,9 +190,12 @@ El entrenador **no** tiene usuario: solo está en el directorio.
 
 ✔ = ve y modifica · 👁 = solo consulta · — = no entra
 
+El senior tiene los mismos permisos que el staff (columna *Staff*); la diferencia es el nivel de las ediciones que acompaña.
+
 | Área | Admin centro | Oficina | Staff | Estudiante |
 | --- | --- | --- | --- | --- |
 | Configuración del centro | ✔ | — | — | — |
+| Equipo del centro (oficina, staff, senior) | ✔ | — | — | — |
 | Programas y ediciones | ✔ | 👁 | 👁 | — |
 | Directorio de entrenadores y directores | ✔ | 👁 | 👁 | — |
 | Personas y ángel | ✔ | ✔ | 👁 | — |
@@ -225,7 +230,7 @@ El superadmin puede entrar a cualquier centro con todos los permisos del adminis
 
 **Salir:** botón *Salir* en la cabecera. Borra la sesión en el servidor.
 
-**Cambiar la propia clave:** el estudiante lo hace desde su pantalla. Al cambiarla, se cierran sus otras sesiones abiertas y queda activa solo la actual. La clave nueva debe cumplir las reglas de seguridad de Django (largo mínimo, no ser demasiado común, no ser solo números, no parecerse al correo).
+**Cambiar la propia clave:** *Cambiar mi contraseña*, en la pantalla del estudiante, en el dashboard y en *Mi grupo*. Al cambiarla, se cierran sus otras sesiones abiertas y queda activa solo la actual. La clave nueva debe cumplir las reglas de seguridad de Django (largo mínimo, no ser demasiado común, no ser solo números, no parecerse al correo).
 
 ---
 
@@ -244,14 +249,9 @@ Entra con `admin@transformation.com`.
 
 Mismo correo y clave. Aquí están todas las tablas. Se usa sobre todo para:
 
-- **Crear usuarios** (staff, oficina) y darles rol en un centro: sección *Membresías*. La aplicación todavía no tiene pantalla para esto.
-- Revisar o corregir datos: pagos, asistencias, llamadas, conversaciones y mensajes, piezas del Avanzado, fundaciones, equipos, legados y recaudos.
+- Revisar o corregir datos: membresías, pagos, asistencias, llamadas, conversaciones y mensajes, piezas del Avanzado, fundaciones, equipos, legados y recaudos.
 
-#### Crear un staff nuevo, paso a paso
-
-1. Admin de Django → *Users* → *Add*. Pon correo, nombre, apellido, clave. Opcional: teléfono (se usa como celular de contacto si la persona no tiene ficha).
-2. *Membresías* → *Add*: elige el centro, el usuario y el rol **Staff**.
-3. Ya aparece en *Grupos de staff* para asignarle estudiantes.
+Oficina, staff y senior ya no se crean aquí: el administrador del centro lo hace desde *Equipo del centro* ([sección 7](#equipo-del-centro-equipo)).
 
 ---
 
@@ -261,7 +261,35 @@ Mismo correo y clave. Aquí están todas las tablas. Se usa sobre todo para:
 
 Nombre, descripción, correo, teléfono, dirección y ciudad del centro.
 
-El **dashboard** del centro muestra los conteos de programas, ediciones y estudiantes y las tarjetas de acceso a cada módulo: Programas, Cursos, Estudiantes, Personas, Prospectos, Llegada del día, Alertas de deserción, Grupos de staff, Llamadas de seguimiento, Mensajes, Rueda de la vida, Equipos y legados, Entrenadores.
+El **dashboard** del centro muestra los conteos de programas, ediciones y estudiantes y las tarjetas de acceso a cada módulo: Programas, Cursos, Estudiantes, Personas, Prospectos, Llegada del día, Alertas de deserción, Grupos, Llamadas de seguimiento, Equipo del centro, Mensajes, Rueda de la vida, Equipos y legados, Entrenadores.
+
+### Equipo del centro (`/equipo`)
+
+**Dashboard → Equipo del centro** (solo administrador del centro). Aquí se crean los usuarios de **oficina**, **staff** y **senior**.
+
+| Rol | Qué hace |
+| --- | --- |
+| Oficina | Personas, inscripciones, pagos, prospectos y llegada |
+| Staff | Acompaña grupos del **Básico** y del **Avanzado** |
+| Senior | Acompaña grupos del **Programa de Liderazgo** |
+
+Una persona puede tener varios roles, por ejemplo staff y senior.
+
+**Agregar a alguien:**
+
+1. *+ Agregar persona*: nombre, apellido, correo (con él entra), celular y uno o más roles.
+2. *Crear y generar contraseña*. Aparece la contraseña temporal: **entrégasela en ese momento**, no se vuelve a mostrar.
+3. La persona entra en `/login` y la cambia en *Cambiar mi contraseña* (en *Mi grupo* o en el dashboard).
+
+Si el correo ya tiene cuenta (por ejemplo, un egresado que ahora es staff), solo se le suman los roles y sigue entrando con su contraseña de siempre. Si esa cuenta nunca tuvo contraseña, se le genera una.
+
+**En la lista:**
+
+- *Editar*: cambia nombre, celular y roles. El correo no se cambia.
+- *Nueva contraseña*: genera otra y cierra sus sesiones abiertas.
+- *Quitar roles*: le quita el acceso al centro. No se borra: sus notas, llamadas y grupos quedan en el historial, y aparece como *Sin acceso*. Para devolvérselo, *Editar* y marca el rol.
+
+Por seguridad, si la cuenta también se usa en otro centro o es la del administrador, aquí solo se cambian sus roles: su contraseña y sus datos los cambia la persona.
 
 ---
 
@@ -403,18 +431,20 @@ Cada alerta muestra días asistidos de días totales, los días que faltó, el �
 
 ---
 
-## 14. Grupos de staff
+## 14. Grupos de staff y senior
 
-**Dashboard → Grupos de staff** (`/grupos`). Lo ajusta el administrador; oficina y staff lo consultan.
+**Dashboard → Grupos** (`/grupos`). Lo ajusta el administrador; oficina, staff y senior lo consultan.
+
+Cada nivel tiene su acompañante: en las ediciones del **Básico** y del **Avanzado** aparecen solo los **staff**; en las del **Programa de Liderazgo**, solo los **senior**. La aplicación no deja asignar un staff a una edición del PL ni un senior a una del Básico o el Avanzado.
 
 1. Elige la edición.
-2. Ves una columna **Sin staff** y una por cada staff activo, con sus estudiantes.
+2. Ves una columna **Sin staff** (o **Sin senior**) y una por cada staff o senior activo, con sus estudiantes.
 3. **Asignar:** selecciona estudiantes y elige el staff (o quítalo).
 4. **Repartir:** elige varios staff y la aplicación reparte a los estudiantes sin staff de forma equilibrada. No mueve a quien ya tiene staff.
 
-No aparecen los retirados ni los rechazados. Si un staff deja de estar activo en el centro, sus estudiantes vuelven a *Sin staff*.
+No aparecen los retirados ni los rechazados. Si un staff o senior deja de estar activo en el centro, sus estudiantes vuelven a *Sin staff* o *Sin senior*.
 
-Los usuarios staff se crean en el admin de Django ([sección 6](#crear-un-staff-nuevo-paso-a-paso)).
+Los staff y senior se crean en *Equipo del centro* ([sección 7](#equipo-del-centro-equipo)).
 
 ---
 
@@ -703,6 +733,7 @@ Toda consulta se filtra por centro y todo registro nuevo se guarda en el centro 
 | `equipos-pl/` | Equipos del PL (`?course=`) |
 | `legados/` | Legados (`?equipo=`, `?course=`, `?fundacion=`) |
 | `recaudos-legado/` | Recaudos (`?legado=`) |
+| `miembros/` | Equipo del centro: oficina, staff y senior. `{id}/clave/` genera una contraseña nueva |
 
 La raíz http://localhost:8001/api/ devuelve esta lista.
 
@@ -724,6 +755,7 @@ La raíz http://localhost:8001/api/ devuelve esta lista.
 | centers | 0013 | Piezas del Avanzado |
 | centers | 0014 | Fundaciones, equipos, legados y recaudos |
 | tenants | 0001–0005 | Centros, membresías, país |
+| tenants | 0006 | Rol senior |
 | users | 0001–0002 | Usuario, token de sesión |
 
 Aplicar en cualquier ambiente nuevo: `.\venv\Scripts\python manage.py migrate`.
@@ -737,7 +769,7 @@ Aplicar en cualquier ambiente nuevo: `.\venv\Scripts\python manage.py migrate`.
 ```
 
 - `--noinput` es obligatorio: sin él, la prueba se queda esperando una confirmación para borrar la base de pruebas.
-- Son **294 pruebas** y tardan unos 8–9 minutos.
+- Son **322 pruebas** y tardan unos 8–9 minutos.
 - Un solo archivo: `.\venv\Scripts\python manage.py test centers.test_legados --noinput`.
 
 Revisión de tipos del frontend:
@@ -758,6 +790,8 @@ Todas están integradas en `main`.
 | 2 | `feature/fase2-directorio-entrenadores`, `feature/fase2-personas-angeles`, `feature/fase2-inscripciones-pagos`, `feature/fase2-crm-prospectos` |
 | 3 | `fase3-dias-checkin`, `feature/fase3-alerta-desercion`, `feature/fase3-grupos-staff-notas`, `fase3-calendario-llamadas` |
 | 4 | `feature/fase4-vista-estudiante-mobile`, `feature/fase4-rueda-vida-cometa`, `feature/fase4-chat`, `feature/fase4-piezas-avanzado`, `feature/fase4-equipos-legados-pl` |
+| Despliegue | `chore/despliegue-railway` |
+| Mejoras | `feature/gestion-equipo-staff-senior` |
 
 Flujo: rama de trabajo → `develop` → `stage` → `main`.
 
@@ -787,7 +821,6 @@ Conviene confirmarlos con el centro.
 
 ## 25. Deuda técnica conocida
 
-- **No hay pantalla para gestionar miembros.** Staff y oficina se crean en el admin de Django.
 - **Listados paginados de 20 en 20.** Algunas pantallas solo leen la primera página; por ejemplo, *Equipos y legados* solo ve las ediciones PL entre los primeros 20 cursos.
 - **`api/views.py`** es código antiguo que ya no se usa; se puede retirar.
 - **Mensajes por consulta periódica** (cada 8 s), no en tiempo real.
