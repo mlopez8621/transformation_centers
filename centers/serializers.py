@@ -9,8 +9,9 @@ from .camino import camino_de, inscripciones_de
 from .grupos import NO_CUENTAN, nombre_de, staff_del_centro
 from .models import (
     Asistencia, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion,
-    NotaObservador, Pago, Persona, Schedule,
+    LlamadaSeguimiento, NotaObservador, Pago, Persona, Schedule,
 )
+from .seguimiento import fechas_de_la_serie, hasta_por_defecto
 
 
 def validar_mismo_centro(serializer, objeto, mensaje):
@@ -566,3 +567,150 @@ class NotaObservadorSerializer(serializers.ModelSerializer):
         if not texto:
             raise serializers.ValidationError('Escribe la nota.')
         return texto
+
+
+def validar_staff_del_centro(centro, staff):
+    if staff is not None and centro is not None and not staff_del_centro(centro).filter(pk=staff.pk).exists():
+        raise serializers.ValidationError('La persona no es staff activo de este centro.')
+    return staff
+
+
+def validar_futura(fecha_hora):
+    if fecha_hora < timezone.now() - timedelta(minutes=5):
+        raise serializers.ValidationError('La llamada debe quedar en el futuro.')
+    return fecha_hora
+
+
+def validar_inscripcion_activa(serializer, inscripcion):
+    validar_mismo_centro(serializer, inscripcion, 'La inscripción no pertenece a este centro.')
+    if inscripcion.status in NO_CUENTAN:
+        raise serializers.ValidationError('La inscripción no está activa.')
+    return inscripcion
+
+
+class LlamadaSeguimientoSerializer(serializers.ModelSerializer):
+    """Llamada de seguimiento. La fecha solo cambia mientras está programada."""
+
+    Estado = LlamadaSeguimiento.Estado
+
+    staff = serializers.PrimaryKeyRelatedField(queryset=get_user_model().objects.all(), required=False, allow_null=True)
+    estado_nombre = serializers.CharField(source='get_estado_display', read_only=True)
+    estudiante_nombre = serializers.SerializerMethodField()
+    celular = serializers.SerializerMethodField()
+    staff_nombre = serializers.SerializerMethodField()
+    course = serializers.IntegerField(source='inscripcion.course_id', read_only=True)
+    course_name = serializers.CharField(source='inscripcion.course.name', read_only=True)
+    reprogramada_en = serializers.SerializerMethodField()
+
+    class Meta:
+        model = LlamadaSeguimiento
+        fields = [
+            'id', 'inscripcion', 'estudiante_nombre', 'celular', 'course', 'course_name', 'staff', 'staff_nombre',
+            'fecha_hora', 'estado', 'estado_nombre', 'nota', 'reprogramada_desde', 'reprogramada_en',
+            'tenant', 'created_at',
+        ]
+        read_only_fields = ['id', 'tenant', 'reprogramada_desde', 'created_at']
+
+    def get_estudiante_nombre(self, obj):
+        return nombre_de(obj.inscripcion.student)
+
+    def get_celular(self, obj):
+        persona = next((p for p in obj.inscripcion.student.personas.all() if p.tenant_id == obj.tenant_id), None)
+        return persona.celular if persona else ''
+
+    def get_staff_nombre(self, obj):
+        return nombre_de(obj.staff) if obj.staff else None
+
+    def get_reprogramada_en(self, obj):
+        siguiente = getattr(obj, 'reprogramacion', None)
+        return siguiente.id if siguiente else None
+
+    def validate_inscripcion(self, inscripcion):
+        if self.instance is not None and inscripcion != self.instance.inscripcion:
+            raise serializers.ValidationError('La llamada no se cambia de estudiante.')
+        return validar_inscripcion_activa(self, inscripcion)
+
+    def validate_staff(self, staff):
+        return validar_staff_del_centro(self.context.get('centro'), staff)
+
+    def validate(self, attrs):
+        llamada = self.instance
+        if llamada is None:
+            if 'fecha_hora' not in attrs:
+                raise serializers.ValidationError({'fecha_hora': 'Indica la fecha y la hora.'})
+            validar_futura(attrs['fecha_hora'])
+            attrs.setdefault('staff', attrs['inscripcion'].staff)
+            attrs.pop('estado', None)
+            return attrs
+        estado = attrs.get('estado', llamada.estado)
+        if 'fecha_hora' in attrs and attrs['fecha_hora'] != llamada.fecha_hora:
+            if estado != self.Estado.PROGRAMADA:
+                raise serializers.ValidationError({'fecha_hora': 'Solo se mueve una llamada programada. Si no se hizo, reprográmala.'})
+            validar_futura(attrs['fecha_hora'])
+        if estado != llamada.estado and hasattr(llamada, 'reprogramacion'):
+            raise serializers.ValidationError({'estado': 'La llamada ya fue reprogramada; cambia la nueva.'})
+        return attrs
+
+
+class ProgramarSeguimientoSerializer(serializers.Serializer):
+    """Agenda la serie de llamadas de un estudiante: por defecto lunes y jueves hasta el siguiente encuentro."""
+
+    inscripcion = serializers.PrimaryKeyRelatedField(queryset=Enrollment.objects.select_related('course__program'))
+    hora = serializers.TimeField()
+    dias_semana = serializers.ListField(
+        child=serializers.IntegerField(min_value=0, max_value=6), allow_empty=False, max_length=7, default=[0, 3],
+    )
+    desde = serializers.DateField(required=False)
+    hasta = serializers.DateField(required=False)
+    staff = serializers.PrimaryKeyRelatedField(queryset=get_user_model().objects.all(), required=False, allow_null=True)
+
+    def validate_inscripcion(self, inscripcion):
+        return validar_inscripcion_activa(self, inscripcion)
+
+    def validate_staff(self, staff):
+        return validar_staff_del_centro(self.context.get('centro'), staff)
+
+    def validate(self, attrs):
+        desde = attrs.get('desde') or timezone.localdate() + timedelta(days=1)
+        hasta = attrs.get('hasta') or hasta_por_defecto(attrs['inscripcion'], desde)
+        if hasta <= desde:
+            raise serializers.ValidationError({'hasta': 'Debe ser posterior al primer día.'})
+        fechas = [f for f in fechas_de_la_serie(desde, hasta, set(attrs['dias_semana']), attrs['hora']) if f > timezone.now()]
+        if not fechas:
+            raise serializers.ValidationError({'dias_semana': 'No queda ninguna llamada entre esas fechas.'})
+        attrs.update(desde=desde, hasta=hasta, fechas=fechas)
+        attrs.setdefault('staff', attrs['inscripcion'].staff)
+        return attrs
+
+    def crear(self, user):
+        datos = self.validated_data
+        inscripcion = datos['inscripcion']
+        existentes = set(inscripcion.llamadas_seguimiento.values_list('fecha_hora', flat=True))
+        return LlamadaSeguimiento.objects.bulk_create([
+            LlamadaSeguimiento(
+                tenant=inscripcion.tenant, inscripcion=inscripcion, staff=datos['staff'],
+                fecha_hora=fecha, creada_por=user,
+            )
+            for fecha in datos['fechas'] if fecha not in existentes
+        ])
+
+
+class ReprogramarLlamadaSerializer(serializers.Serializer):
+    fecha_hora = serializers.DateTimeField(validators=[validar_futura])
+    nota = serializers.CharField(required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        llamada = self.context['llamada']
+        if llamada.estado != LlamadaSeguimiento.Estado.NO_REALIZADA:
+            raise serializers.ValidationError({'detail': 'Solo se reprograma una llamada que no se realizó.'})
+        if hasattr(llamada, 'reprogramacion'):
+            raise serializers.ValidationError({'detail': 'Esta llamada ya fue reprogramada.'})
+        return attrs
+
+    def crear(self, user):
+        llamada = self.context['llamada']
+        return LlamadaSeguimiento.objects.create(
+            tenant=llamada.tenant, inscripcion=llamada.inscripcion, staff=llamada.staff,
+            fecha_hora=self.validated_data['fecha_hora'], nota=self.validated_data.get('nota', ''),
+            reprogramada_desde=llamada, creada_por=user,
+        )

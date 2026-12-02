@@ -305,6 +305,31 @@ export interface NotaObservador {
   created_at: string
 }
 
+export type EstadoLlamada = 'PROGRAMADA' | 'REALIZADA' | 'NO_REALIZADA'
+
+export const ESTADOS_LLAMADA: Record<EstadoLlamada, string> = {
+  PROGRAMADA: 'Programada',
+  REALIZADA: 'Realizada',
+  NO_REALIZADA: 'No realizada',
+}
+
+export interface LlamadaSeguimiento {
+  id: number | string
+  inscripcion: number | string
+  estudiante_nombre: string
+  celular: string
+  course: number | string
+  course_name: string
+  staff: number | null
+  staff_nombre: string | null
+  fecha_hora: string
+  estado: EstadoLlamada
+  estado_nombre: string
+  nota: string
+  reprogramada_desde: number | string | null
+  reprogramada_en: number | string | null
+}
+
 export interface Enrollment {
   id: number | string
   student?: number | string
@@ -428,6 +453,25 @@ export const api = {
     request<NotaObservador>('/notas/', enviar('POST', data), centro),
   deleteNota: (centro: string, id: number | string) =>
     request<void>(`/notas/${id}/`, enviar('DELETE'), centro),
+  getLlamadasSeguimiento: (centro: string, filtros: { desde?: string; hasta?: string; staff?: string; estado?: string }) => {
+    const query = new URLSearchParams(Object.entries(filtros).filter(([, valor]) => valor) as [string, string][])
+    return getList<LlamadaSeguimiento>(`/llamadas-seguimiento/?${query.toString()}`, centro)
+  },
+  createLlamadaSeguimiento: (centro: string, data: { inscripcion: number | string; fecha_hora: string; nota?: string }) =>
+    request<LlamadaSeguimiento>('/llamadas-seguimiento/', enviar('POST', data), centro),
+  programarSeguimiento: (centro: string, data: {
+    inscripcion: number | string
+    hora: string
+    dias_semana: number[]
+    desde?: string
+    hasta?: string
+  }) => request<{ hasta: string; llamadas: LlamadaSeguimiento[] }>('/llamadas-seguimiento/programar/', enviar('POST', data), centro),
+  updateLlamadaSeguimiento: (centro: string, id: number | string, data: { estado?: EstadoLlamada; nota?: string; fecha_hora?: string }) =>
+    request<LlamadaSeguimiento>(`/llamadas-seguimiento/${id}/`, enviar('PATCH', data), centro),
+  reprogramarLlamada: (centro: string, id: number | string, fecha_hora: string) =>
+    request<LlamadaSeguimiento>(`/llamadas-seguimiento/${id}/reprogramar/`, enviar('POST', { fecha_hora }), centro),
+  deleteLlamadaSeguimiento: (centro: string, id: number | string) =>
+    request<void>(`/llamadas-seguimiento/${id}/`, enviar('DELETE'), centro),
   asignarDirector: (centro: string, curso: number | string, entrenador: number | string) =>
     request<PeriodoDirector>(`/courses/${curso}/director/`, enviar('POST', { entrenador }), centro),
   quitarDirector: (centro: string, curso: number | string) =>
