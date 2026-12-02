@@ -1,7 +1,7 @@
 from django.contrib import admin
 from .models import (
     Asistencia, TransformationCenter, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador,
-    LlamadaInvitacion, NotaObservador, Pago, Persona, Schedule,
+    LlamadaInvitacion, LlamadaSeguimiento, NotaObservador, Pago, Persona, Schedule,
 )
 
 
@@ -124,3 +124,11 @@ class NotaObservadorAdmin(admin.ModelAdmin):
     list_filter = ('tenant', 'tipo', 'created_at')
     search_fields = ('inscripcion__student__email', 'inscripcion__course__name', 'texto')
     raw_id_fields = ('inscripcion', 'autor')
+
+
+@admin.register(LlamadaSeguimiento)
+class LlamadaSeguimientoAdmin(admin.ModelAdmin):
+    list_display = ('inscripcion', 'staff', 'fecha_hora', 'estado')
+    list_filter = ('tenant', 'estado', 'fecha_hora')
+    search_fields = ('inscripcion__student__email', 'inscripcion__course__name')
+    raw_id_fields = ('inscripcion', 'staff', 'reprogramada_desde', 'creada_por')
