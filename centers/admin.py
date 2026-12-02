@@ -1,7 +1,7 @@
 from django.contrib import admin
 from .models import (
     Asistencia, TransformationCenter, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador,
-    LlamadaInvitacion, Pago, Persona, Schedule,
+    LlamadaInvitacion, NotaObservador, Pago, Persona, Schedule,
 )
 
 
@@ -34,7 +34,7 @@ class CourseAdmin(admin.ModelAdmin):
 
 @admin.register(Enrollment)
 class EnrollmentAdmin(admin.ModelAdmin):
-    list_display = ('student', 'course', 'status', 'valor', 'estado_pago', 'enrollment_date')
+    list_display = ('student', 'course', 'status', 'valor', 'estado_pago', 'staff', 'enrollment_date')
     list_filter = ('tenant', 'status', 'estado_pago', 'enrollment_date', 'course__program__nivel')
     readonly_fields = ('estado_pago',)
 
@@ -43,7 +43,7 @@ class EnrollmentAdmin(admin.ModelAdmin):
         obj.actualizar_estado_pago()
     search_fields = ('student__first_name', 'student__last_name', 'course__name')
     ordering = ('-enrollment_date',)
-    raw_id_fields = ('student', 'course')
+    raw_id_fields = ('student', 'course', 'staff')
 
 
 @admin.register(Schedule)
@@ -116,3 +116,11 @@ class AsistenciaAdmin(admin.ModelAdmin):
     list_filter = ('tenant', 'dia__fecha')
     search_fields = ('inscripcion__student__email', 'inscripcion__course__name')
     raw_id_fields = ('dia', 'inscripcion', 'oficina_por', 'sala_por')
+
+
+@admin.register(NotaObservador)
+class NotaObservadorAdmin(admin.ModelAdmin):
+    list_display = ('inscripcion', 'tipo', 'autor', 'created_at')
+    list_filter = ('tenant', 'tipo', 'created_at')
+    search_fields = ('inscripcion__student__email', 'inscripcion__course__name', 'texto')
+    raw_id_fields = ('inscripcion', 'autor')
