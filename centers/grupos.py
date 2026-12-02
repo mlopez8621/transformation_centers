@@ -27,7 +27,7 @@ def inscripciones_del_grupo():
     """Inscripciones activas con lo necesario para mostrarlas en un grupo."""
     return (
         Enrollment.objects.exclude(status__in=NO_CUENTAN)
-        .select_related('student', 'course', 'staff')
+        .select_related('student', 'course__program', 'staff')
         .prefetch_related('student__personas', 'course__dias', 'asistencias')
         .annotate(
             total_notas=Count('notas_observador'),
@@ -49,6 +49,7 @@ def datos_estudiante(inscripcion, hoy=None):
         'angel_celular': persona.angel_celular if persona else '',
         'course': inscripcion.course_id,
         'course_name': inscripcion.course.name,
+        'nivel': inscripcion.course.program.nivel,
         'estado_pago': inscripcion.estado_pago,
         'staff': inscripcion.staff_id,
         'dias_cerrados': len(asistencia.cerrados),

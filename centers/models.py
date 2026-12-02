@@ -667,3 +667,24 @@ class LecturaConversacion(models.Model):
         constraints = [
             models.UniqueConstraint(fields=['conversacion', 'user'], name='una_lectura_por_participante'),
         ]
+
+
+class PiezasAvanzado(TenantAwareModel):
+    """Las cuatro piezas propias del Avanzado de un estudiante. Se completan y corrigen durante el taller."""
+
+    CAMPOS = ('contrato_empoderante', 'estiramiento', 'cancion_cuna', 'cancion_estiramiento')
+
+    inscripcion = models.OneToOneField(Enrollment, on_delete=models.CASCADE, related_name='piezas_avanzado', verbose_name='Inscripción')
+    contrato_empoderante = models.TextField(blank=True, verbose_name='Contrato empoderante')
+    estiramiento = models.TextField(blank=True, verbose_name='Estiramiento')
+    cancion_cuna = models.TextField(blank=True, verbose_name='Canción de cuna')
+    cancion_estiramiento = models.TextField(blank=True, verbose_name='Canción de estiramiento')
+    actualizado_por = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+', verbose_name='Actualizado por')
+    updated_at = models.DateTimeField(auto_now=True, verbose_name='Última actualización')
+
+    class Meta:
+        verbose_name = 'Piezas del Avanzado'
+        verbose_name_plural = 'Piezas del Avanzado'
+
+    def __str__(self):
+        return str(self.inscripcion)

@@ -8,7 +8,7 @@ from django.utils import timezone
 from tenants.models import Membresia
 
 from .grupos import NO_CUENTAN, nombre_de
-from .models import Enrollment, LlamadaSeguimiento, Persona
+from .models import Enrollment, LlamadaSeguimiento, Persona, PiezasAvanzado
 
 ALFABETO_CLAVE = 'abcdefghjkmnpqrstuvwxyz23456789'
 LARGO_CLAVE = 10
@@ -66,6 +66,13 @@ def _llamada(llamada, tenant):
     }
 
 
+def _piezas(inscripcion):
+    piezas = getattr(inscripcion, 'piezas_avanzado', None)
+    if piezas is None:
+        return None
+    return {campo: getattr(piezas, campo) for campo in PiezasAvanzado.CAMPOS}
+
+
 def inicio_del_estudiante(tenant, user, ahora=None):
     """Sus entrenamientos con su propio pago, y sus llamadas. Nada de notas ni de datos de otras personas."""
     ahora = ahora or timezone.now()
@@ -98,6 +105,7 @@ def inicio_del_estudiante(tenant, user, ahora=None):
                 'pagado': i.pagado,
                 'saldo': i.saldo,
                 'staff': _staff(i.staff, tenant),
+                'piezas': _piezas(i),
             }
             for i in inscripciones
         ],

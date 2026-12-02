@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { api, ESTADOS_PAGO, InicioEstudiante, LlamadaDelEstudiante, NIVELES } from '@/lib/api'
+import { api, ESTADOS_PAGO, InicioEstudiante, LlamadaDelEstudiante, NIVELES, PIEZAS_AVANZADO } from '@/lib/api'
 import { auth } from '@/lib/auth'
 import { diaCalendario, diaEnBogota, fecha, hora, pesos } from '@/lib/formato'
 import { useSesionRequerida } from '@/lib/useSesion'
@@ -136,6 +136,19 @@ export default function InicioDelEstudiante() {
                     {i.saldo > 0 && <span className="text-amber-700"> · te falta {pesos(i.saldo)}</span>}
                   </p>
                   {i.staff && <p className="text-sm text-gray-600">Tu staff: {i.staff.nombre}</p>}
+                  {i.piezas && (
+                    <details className="pt-2 text-sm">
+                      <summary className="cursor-pointer font-medium text-indigo-700">Tus piezas del Avanzado</summary>
+                      <dl className="mt-2 space-y-2">
+                        {PIEZAS_AVANZADO.filter(([campo]) => i.piezas?.[campo]).map(([campo, etiqueta]) => (
+                          <div key={campo}>
+                            <dt className="text-xs font-medium text-gray-500">{etiqueta}</dt>
+                            <dd className="whitespace-pre-line text-gray-800">{i.piezas?.[campo]}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </details>
+                  )}
                 </article>
               ))}
             </section>
