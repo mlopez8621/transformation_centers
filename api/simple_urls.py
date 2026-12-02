@@ -4,9 +4,9 @@ from .simple_views import (
     api_root, SimpleTenantViewSet, SimpleProgramViewSet,
     SimpleCourseViewSet, SimpleEnrollmentViewSet, EntrenadorViewSet, PersonaViewSet, PagoViewSet,
     ProspectoViewSet, LlamadaInvitacionViewSet, DiaEdicionViewSet, AlertaDesercionViewSet, MiGrupoViewSet,
-    NotaObservadorViewSet, LlamadaSeguimientoViewSet,
+    NotaObservadorViewSet, LlamadaSeguimientoViewSet, EstudianteViewSet,
 )
-from .auth_views import LoginView, LogoutView, MeView
+from .auth_views import CambiarClaveView, LoginView, LogoutView, MeView
 from .registration_views import register_center, check_slug_availability
 
 router = DefaultRouter()
@@ -24,12 +24,14 @@ router.register(r'alertas-desercion', AlertaDesercionViewSet, basename='alerta-d
 router.register(r'mi-grupo', MiGrupoViewSet, basename='mi-grupo')
 router.register(r'notas', NotaObservadorViewSet)
 router.register(r'llamadas-seguimiento', LlamadaSeguimientoViewSet)
+router.register(r'estudiante', EstudianteViewSet, basename='estudiante')
 
 urlpatterns = [
     path('', api_root, name='api-root'),
     path('auth/login/', LoginView.as_view(), name='auth-login'),
     path('auth/logout/', LogoutView.as_view(), name='auth-logout'),
     path('auth/me/', MeView.as_view(), name='auth-me'),
+    path('auth/cambiar-clave/', CambiarClaveView.as_view(), name='auth-cambiar-clave'),
     path('register/center/', register_center, name='register-center'),
     path('check-slug/', check_slug_availability, name='check-slug'),
     path('', include(router.urls)),

@@ -1,6 +1,8 @@
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.models import update_last_login
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -83,6 +85,32 @@ class LogoutView(APIView):
     def post(self, request):
         if isinstance(request.auth, TokenSesion):
             request.auth.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CambiarClaveView(APIView):
+    """Cambia la contraseña propia. Cierra las demás sesiones y conserva la actual."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'login'
+
+    def post(self, request):
+        actual = request.data.get('actual') or ''
+        nueva = request.data.get('nueva') or ''
+        user = request.user
+        if not user.check_password(actual):
+            return Response({'actual': ['La contraseña actual no es correcta.']}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            validate_password(nueva, user)
+        except ValidationError as error:
+            return Response({'nueva': list(error.messages)}, status=status.HTTP_400_BAD_REQUEST)
+        user.set_password(nueva)
+        user.save(update_fields=['password'])
+        otras = TokenSesion.objects.filter(user=user)
+        if isinstance(request.auth, TokenSesion):
+            otras = otras.exclude(pk=request.auth.pk)
+        otras.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

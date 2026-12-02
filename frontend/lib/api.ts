@@ -330,6 +330,41 @@ export interface LlamadaSeguimiento {
   reprogramada_en: number | string | null
 }
 
+export interface ContactoStaff {
+  nombre: string
+  celular: string
+}
+
+export interface LlamadaDelEstudiante {
+  id: number | string
+  fecha_hora: string
+  estado: EstadoLlamada
+  estado_nombre: string
+  course_name: string
+  staff: ContactoStaff | null
+}
+
+export interface InicioEstudiante {
+  nombre: string
+  email: string
+  centro: string
+  persona: number | string | null
+  inscripciones: {
+    id: number | string
+    course_name: string
+    nivel: Nivel
+    start_date: string
+    end_date: string
+    estado_pago: EstadoPago
+    valor: number
+    pagado: number
+    saldo: number
+    staff: ContactoStaff | null
+  }[]
+  proximas_llamadas: LlamadaDelEstudiante[]
+  llamadas_recientes: LlamadaDelEstudiante[]
+}
+
 export interface Enrollment {
   id: number | string
   student?: number | string
@@ -534,6 +569,11 @@ export const api = {
     request<Persona>('/personas/', enviar('POST', data), centro),
   updatePersona: (centro: string, id: number | string, data: DatosPersona) =>
     request<Persona>(`/personas/${id}/`, enviar('PATCH', data), centro),
+  darAcceso: (centro: string, persona: number | string) =>
+    request<{ email: string; clave: string }>(`/personas/${persona}/acceso/`, enviar('POST', {}), centro),
+  getInicioEstudiante: (centro: string) => request<InicioEstudiante>('/estudiante/', undefined, centro),
+  cambiarClave: (actual: string, nueva: string) =>
+    request<void>('/auth/cambiar-clave/', enviar('POST', { actual, nueva })),
   deleteEnrollment: (centro: string, id: number | string) =>
     request<void>(`/enrollments/${id}/`, enviar('DELETE'), centro),
 }
