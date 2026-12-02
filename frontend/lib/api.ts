@@ -48,7 +48,9 @@ export interface Course {
   current_students: number
   valor: number
   status: string
-  director?: PeriodoDirector | null
+  entrenador?: PeriodoEntrenador | null
+  director?: number | null
+  director_nombre?: string | null
 }
 
 export type EstadoPago = 'PENDIENTE' | 'ACUERDO' | 'COMPLETO'
@@ -88,7 +90,7 @@ export interface Entrenador {
   activo: boolean
 }
 
-export interface PeriodoDirector {
+export interface PeriodoEntrenador {
   id: number | string
   entrenador: number | string
   entrenador_nombre: string
@@ -289,10 +291,11 @@ export interface GruposEdicion {
   sin_asignar: EstudianteGrupo[]
 }
 
-export type RolDelEquipo = 'REGISTRO' | 'STAFF' | 'SENIOR'
+export type RolDelEquipo = 'REGISTRO' | 'DIRECTOR' | 'STAFF' | 'SENIOR'
 
 export const ROLES_DEL_EQUIPO: [RolDelEquipo, string, string][] = [
   ['REGISTRO', 'Oficina', 'Personas, inscripciones, pagos y llegada'],
+  ['DIRECTOR', 'Director', 'Oficina en todo el centro; gestiona los grupos y el seguimiento de las ediciones que dirige'],
   ['STAFF', 'Staff', 'Acompaña grupos del Básico y el Avanzado'],
   ['SENIOR', 'Senior', 'Acompaña grupos del Programa de Liderazgo'],
 ]
@@ -626,12 +629,12 @@ export const api = {
     request<LlamadaSeguimiento>(`/llamadas-seguimiento/${id}/reprogramar/`, enviar('POST', { fecha_hora }), centro),
   deleteLlamadaSeguimiento: (centro: string, id: number | string) =>
     request<void>(`/llamadas-seguimiento/${id}/`, enviar('DELETE'), centro),
-  asignarDirector: (centro: string, curso: number | string, entrenador: number | string) =>
-    request<PeriodoDirector>(`/courses/${curso}/director/`, enviar('POST', { entrenador }), centro),
-  quitarDirector: (centro: string, curso: number | string) =>
-    request<void>(`/courses/${curso}/director/`, enviar('DELETE'), centro),
-  getHistorialDirectores: (centro: string, curso: number | string) =>
-    request<PeriodoDirector[]>(`/courses/${curso}/directores/`, undefined, centro),
+  asignarEntrenador: (centro: string, curso: number | string, entrenador: number | string) =>
+    request<PeriodoEntrenador>(`/courses/${curso}/entrenador/`, enviar('POST', { entrenador }), centro),
+  quitarEntrenador: (centro: string, curso: number | string) =>
+    request<void>(`/courses/${curso}/entrenador/`, enviar('DELETE'), centro),
+  getHistorialEntrenadores: (centro: string, curso: number | string) =>
+    request<PeriodoEntrenador[]>(`/courses/${curso}/entrenadores/`, undefined, centro),
   getEntrenadores: (centro: string, soloActivos = false) =>
     getList<Entrenador>(`/entrenadores/${soloActivos ? '?activos=1' : ''}`, centro),
   createEntrenador: (centro: string, data: Partial<Entrenador>) =>

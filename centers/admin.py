@@ -1,6 +1,6 @@
 from django.contrib import admin
 from .models import (
-    AspectoRueda, Asistencia, Conversacion, EvaluacionRueda, Mensaje, TransformationCenter, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador,
+    AspectoRueda, Asistencia, Conversacion, EvaluacionRueda, Mensaje, TransformationCenter, Program, Course, DiaEdicion, Enrollment, Entrenador, EntrenadorEdicion,
     LlamadaInvitacion, LlamadaSeguimiento, NotaObservador, Pago, Persona, PiezasAvanzado, Schedule,
     EquipoPL, Fundacion, Legado, RecaudoLegado,
 )
@@ -29,7 +29,7 @@ class CourseAdmin(admin.ModelAdmin):
     list_filter = ('tenant', 'status', 'start_date', 'program__nivel')
     search_fields = ('name', 'program__name', 'tenant__name', 'instructor__first_name', 'instructor__last_name')
     ordering = ('-start_date',)
-    raw_id_fields = ('instructor',)
+    raw_id_fields = ('instructor', 'director')
     date_hierarchy = 'start_date'
 
 
@@ -62,8 +62,8 @@ class EntrenadorAdmin(admin.ModelAdmin):
     search_fields = ('nombre', 'telefono', 'email')
 
 
-@admin.register(DirectorEdicion)
-class DirectorEdicionAdmin(admin.ModelAdmin):
+@admin.register(EntrenadorEdicion)
+class EntrenadorEdicionAdmin(admin.ModelAdmin):
     list_display = ('course', 'entrenador', 'desde', 'hasta', 'asignado_por')
     list_filter = ('tenant', 'hasta')
     search_fields = ('course__name', 'entrenador__nombre')

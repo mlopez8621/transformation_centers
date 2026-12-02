@@ -5,6 +5,7 @@ from tenants.models import Membresia
 
 Rol = Membresia.Rol
 ACOMPANANTES = Membresia.ACOMPANANTES
+OFICINA = Membresia.OFICINA
 
 
 class CentroViewSet(viewsets.ModelViewSet):
@@ -16,7 +17,7 @@ class CentroViewSet(viewsets.ModelViewSet):
     """
 
     permission_classes = [permissions.IsAuthenticated]
-    roles_lectura = (Rol.ADMIN_CENTRO, Rol.REGISTRO, *ACOMPANANTES)
+    roles_lectura = (Rol.ADMIN_CENTRO, *OFICINA, *ACOMPANANTES)
     roles_escritura = (Rol.ADMIN_CENTRO,)
     # Roles para acciones puntuales que no siguen la regla de lectura/escritura.
     roles_por_accion = {}
