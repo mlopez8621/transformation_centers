@@ -3,7 +3,7 @@
 import { useEffect, useState, FormEvent } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { api, Course, DiaEdicion, ESTADOS_PAGO, FilaLlegada, MomentoLlegada, Planilla, Tenant } from '@/lib/api'
-import { auth, ROLES_LLEGADA, ROLES_PANEL_CENTRO } from '@/lib/auth'
+import { auth, ROLES_ACOMPANANTE, ROLES_LLEGADA, ROLES_PANEL_CENTRO } from '@/lib/auth'
 import { diaCalendario, hora } from '@/lib/formato'
 import { useSesionRequerida } from '@/lib/useSesion'
 
@@ -20,7 +20,7 @@ export default function CenterLlegada() {
   const veePanel = Boolean(
     sesion && (sesion.usuario.es_superadmin || auth.tieneRol(sesion, slug, ROLES_PANEL_CENTRO))
   )
-  const esStaff = Boolean(sesion && auth.tieneRol(sesion, slug, ['STAFF']))
+  const esStaff = Boolean(sesion && auth.tieneRol(sesion, slug, ROLES_ACOMPANANTE))
 
   const [center, setCenter] = useState<Tenant | null>(null)
   const [ediciones, setEdiciones] = useState<Course[]>([])

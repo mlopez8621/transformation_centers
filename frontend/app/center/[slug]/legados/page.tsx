@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { api, Course, EquipoPL, EstudianteGrupo, Fundacion, Legado, RecaudoLegado } from '@/lib/api'
-import { auth } from '@/lib/auth'
+import { auth, ROLES_ACOMPANANTE } from '@/lib/auth'
 import { diaEnBogota, fecha, pesos } from '@/lib/formato'
 import { useSesionRequerida } from '@/lib/useSesion'
 
@@ -92,7 +92,7 @@ export default function CenterLegados() {
   const params = useParams()
   const router = useRouter()
   const slug = params.slug as string
-  const sesion = useSesionRequerida({ slug, roles: ['ADMIN_CENTRO', 'REGISTRO', 'STAFF'] })
+  const sesion = useSesionRequerida({ slug, roles: ['ADMIN_CENTRO', 'REGISTRO', ...ROLES_ACOMPANANTE] })
   const esAdmin = Boolean(sesion && (sesion.usuario.es_superadmin || auth.tieneRol(sesion, slug, ['ADMIN_CENTRO'])))
   const puedeRegistrar = Boolean(sesion && (esAdmin || auth.tieneRol(sesion, slug, ['REGISTRO'])))
 

@@ -6,7 +6,9 @@ from django.utils import timezone
 from rest_framework import serializers
 from tenants.models import Membresia
 from .camino import camino_de, inscripciones_de
-from .grupos import NO_CUENTAN, nombre_de, staff_del_centro
+from .equipo import la_gestiona_el_centro, poner_roles
+from .estudiante import clave_nueva, generar_clave
+from .grupos import NO_CUENTAN, nombre_de, staff_de_edicion, staff_del_centro
 from .models import (
     AspectoRueda, Asistencia, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, EquipoPL,
     Fundacion, Legado, LlamadaInvitacion, LlamadaSeguimiento, NotaObservador, Pago, Persona, PiezasAvanzado,
@@ -509,12 +511,15 @@ class MarcarAsistenciaSerializer(serializers.Serializer):
 
 
 class StaffDelCentroField(serializers.PrimaryKeyRelatedField):
-    """Usuario con membresía de staff activa en el centro de la edición."""
+    """Staff activo del centro si la edición es del Básico o el Avanzado; senior activo si es del PL."""
 
-    default_error_messages = {'does_not_exist': 'La persona no es staff activo de este centro.'}
+    default_error_messages = {
+        'does_not_exist': 'La persona no puede acompañar esta edición: el Programa de Liderazgo lo acompaña '
+                          'un senior y el Básico y el Avanzado, un staff.',
+    }
 
     def get_queryset(self):
-        return staff_del_centro(self.context['edicion'].tenant)
+        return staff_de_edicion(self.context['edicion'])
 
 
 class AsignarStaffSerializer(serializers.Serializer):
@@ -572,7 +577,7 @@ class NotaObservadorSerializer(serializers.ModelSerializer):
 
 def validar_staff_del_centro(centro, staff):
     if staff is not None and centro is not None and not staff_del_centro(centro).filter(pk=staff.pk).exists():
-        raise serializers.ValidationError('La persona no es staff activo de este centro.')
+        raise serializers.ValidationError('La persona no es staff ni senior activo de este centro.')
     return staff
 
 
@@ -950,3 +955,93 @@ class RecaudoLegadoSerializer(serializers.ModelSerializer):
         if fecha > timezone.localdate():
             raise serializers.ValidationError('La fecha del recaudo no puede estar en el futuro.')
         return fecha
+
+
+class MiembroSerializer(serializers.ModelSerializer):
+    """Persona del equipo del centro y sus roles activos de oficina, staff o senior.
+
+    Al crearla con un correo que ya tiene cuenta, solo se le agregan los roles: su clave no cambia,
+    salvo que nunca haya tenido una y la cuenta sea solo de este centro.
+    """
+
+    email = serializers.EmailField()
+    celular = serializers.CharField(source='phone', required=False, allow_blank=True, max_length=20)
+    roles = serializers.ListField(
+        child=serializers.ChoiceField(choices=[(r.value, r.label) for r in Membresia.ROLES_DEL_EQUIPO]),
+        required=False, write_only=True, max_length=len(Membresia.ROLES_DEL_EQUIPO),
+    )
+    es_admin = serializers.SerializerMethodField()
+    puede_cambiar_clave = serializers.SerializerMethodField()
+
+    class Meta:
+        model = get_user_model()
+        fields = ['id', 'first_name', 'last_name', 'email', 'celular', 'roles', 'es_admin', 'puede_cambiar_clave']
+        extra_kwargs = {'first_name': {'required': True, 'allow_blank': False}}
+
+    def membresias_aqui(self, user):
+        return [m for m in user.membresias.all() if m.tenant_id == self.context['centro'].id and m.is_active]
+
+    def to_representation(self, user):
+        datos = super().to_representation(user)
+        activos = {m.role for m in self.membresias_aqui(user)}
+        datos['roles'] = [rol for rol in Membresia.ROLES_DEL_EQUIPO if rol in activos]
+        return datos
+
+    def get_es_admin(self, user):
+        return any(m.role == Membresia.Rol.ADMIN_CENTRO for m in self.membresias_aqui(user))
+
+    def get_puede_cambiar_clave(self, user):
+        return la_gestiona_el_centro(user, self.context['centro'])
+
+    def validate_email(self, email):
+        if self.instance is not None and email.lower() != self.instance.email.lower():
+            raise serializers.ValidationError('El correo no se cambia: es con el que la persona entra.')
+        return email
+
+    def validate_roles(self, roles):
+        return list(dict.fromkeys(roles))
+
+    def validate(self, attrs):
+        centro = self.context['centro']
+        if self.instance is not None:
+            cambios = [campo for campo in ('first_name', 'last_name', 'phone') if campo in attrs and attrs[campo] != getattr(self.instance, campo)]
+            if cambios and not la_gestiona_el_centro(self.instance, centro):
+                raise serializers.ValidationError(
+                    {'detail': 'Esta cuenta también se usa fuera de este centro o lo administra; sus datos los cambia la persona.'}
+                )
+            return attrs
+        if not attrs.get('roles'):
+            raise serializers.ValidationError({'roles': 'Elige al menos un rol: oficina, staff o senior.'})
+        existente = get_user_model().objects.filter(email__iexact=attrs['email']).first()
+        if existente is not None:
+            if existente.is_superuser:
+                raise serializers.ValidationError({'email': 'Ese correo es de un administrador de la plataforma.'})
+            if existente.membresias.filter(tenant=centro, role__in=Membresia.ROLES_DEL_EQUIPO, is_active=True).exists():
+                raise serializers.ValidationError({'email': 'Esta persona ya está en el equipo; cambia sus roles en la lista.'})
+        attrs['existente'] = existente
+        return attrs
+
+    def create(self, validated_data):
+        centro = self.context['centro']
+        roles = validated_data.pop('roles')
+        user = validated_data.pop('existente')
+        self.clave = None
+        with transaction.atomic():
+            if user is None:
+                user = get_user_model()(username=validated_data['email'], **validated_data)
+                self.clave = generar_clave()
+                user.set_password(self.clave)
+                user.save()
+            elif not user.has_usable_password() and la_gestiona_el_centro(user, centro):
+                self.clave = clave_nueva(user)
+            poner_roles(user, centro, roles)
+        return user
+
+    def update(self, instance, validated_data):
+        roles = validated_data.pop('roles', None)
+        validated_data.pop('email', None)
+        with transaction.atomic():
+            user = super().update(instance, validated_data)
+            if roles is not None:
+                poner_roles(user, self.context['centro'], roles)
+        return user

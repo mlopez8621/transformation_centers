@@ -7,16 +7,26 @@ from django.db.models import Count, Q
 from tenants.models import Membresia
 
 from .asistencia import asistencia_de
-from .models import Enrollment, NotaObservador
+from .models import Enrollment, NotaObservador, Program
 
 NO_CUENTAN = ('rejected', 'dropped')
 
 
-def staff_del_centro(tenant):
-    """Usuarios con membresía de staff activa en el centro."""
+def staff_del_centro(tenant, roles=Membresia.ACOMPANANTES):
+    """Usuarios con alguno de `roles` activo en el centro: por defecto, staff y senior."""
     return get_user_model().objects.filter(
-        membresias__tenant=tenant, membresias__role=Membresia.Rol.STAFF, membresias__is_active=True,
+        membresias__tenant=tenant, membresias__role__in=roles, membresias__is_active=True,
     ).distinct().order_by('first_name', 'last_name', 'email')
+
+
+def rol_que_acompana(edicion):
+    """El Programa de Liderazgo lo acompaña el senior; el Básico y el Avanzado, el staff."""
+    return Membresia.Rol.SENIOR if edicion.program.nivel == Program.Nivel.PL else Membresia.Rol.STAFF
+
+
+def staff_de_edicion(edicion):
+    """Quienes pueden acompañar a un grupo en la edición, según su nivel."""
+    return staff_del_centro(edicion.tenant, (rol_que_acompana(edicion),))
 
 
 def nombre_de(user):
@@ -60,8 +70,9 @@ def datos_estudiante(inscripcion, hoy=None):
 
 
 def grupos_de_edicion(edicion, hoy=None):
-    """Cada staff del centro con sus estudiantes en la edición, y los que aún no tienen staff."""
+    """Cada staff (o senior, en el PL) con sus estudiantes en la edición, y los que aún no tienen."""
     estudiantes = [datos_estudiante(i, hoy) for i in inscripciones_del_grupo().filter(course=edicion)]
+    rol = rol_que_acompana(edicion)
     grupos = [
         {
             'staff': staff.id,
@@ -69,12 +80,15 @@ def grupos_de_edicion(edicion, hoy=None):
             'email': staff.email,
             'estudiantes': [e for e in estudiantes if e['staff'] == staff.id],
         }
-        for staff in staff_del_centro(edicion.tenant)
+        for staff in staff_de_edicion(edicion)
     ]
     con_grupo = {g['staff'] for g in grupos}
     return {
         'course': edicion.id,
         'course_name': edicion.name,
+        'nivel': edicion.program.nivel,
+        'rol': rol,
+        'rol_nombre': rol.label,
         'grupos': grupos,
         'sin_asignar': [e for e in estudiantes if e['staff'] not in con_grupo],
     }
@@ -89,7 +103,7 @@ def repartir(edicion, staff):
         for staff_id in activas.filter(staff_id__in=ids).values_list('staff_id', flat=True):
             tamanos[staff_id] += 1
         pendientes = activas.filter(
-            Q(staff__isnull=True) | ~Q(staff__in=staff_del_centro(edicion.tenant).values('id'))
+            Q(staff__isnull=True) | ~Q(staff__in=staff_de_edicion(edicion).values('id'))
         ).order_by('student__first_name', 'student__last_name', 'id')
         for inscripcion in pendientes:
             elegido = min(ids, key=lambda staff_id: (tamanos[staff_id], ids.index(staff_id)))
