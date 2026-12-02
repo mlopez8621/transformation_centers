@@ -254,6 +254,57 @@ export interface AlertaDesercion {
   ultimo_asistido: DiaResumen | null
 }
 
+export interface EstudianteGrupo {
+  inscripcion: number | string
+  persona: number | string | null
+  nombre: string
+  celular: string
+  angel_nombre: string
+  angel_celular: string
+  course: number | string
+  course_name: string
+  estado_pago: EstadoPago
+  staff: number | null
+  dias_cerrados: number
+  dias_faltados: number
+  notas: number
+  faltas: number
+}
+
+export interface GrupoStaff {
+  staff: number
+  nombre: string
+  email: string
+  estudiantes: EstudianteGrupo[]
+}
+
+export interface GruposEdicion {
+  course: number | string
+  course_name: string
+  grupos: GrupoStaff[]
+  sin_asignar: EstudianteGrupo[]
+}
+
+export type TipoNota = 'OBSERVACION' | 'FALTA'
+
+export const TIPOS_NOTA: Record<TipoNota, string> = {
+  OBSERVACION: 'Observación',
+  FALTA: 'Falta',
+}
+
+export interface NotaObservador {
+  id: number | string
+  inscripcion: number | string
+  course: number | string
+  course_name: string
+  tipo: TipoNota
+  tipo_nombre: string
+  texto: string
+  autor: number | null
+  autor_nombre: string | null
+  created_at: string
+}
+
 export interface Enrollment {
   id: number | string
   student?: number | string
@@ -269,6 +320,7 @@ export interface Enrollment {
   saldo: number
   estado_pago: EstadoPago
   puede_ingresar: boolean
+  staff?: number | null
 }
 
 /**
@@ -358,6 +410,24 @@ export const api = {
     momento: MomentoLlegada
     presente: boolean
   }) => request<Planilla>(`/dias/${dia}/marcar/`, enviar('POST', data), centro),
+  getGrupos: (centro: string, curso: number | string) =>
+    request<GruposEdicion>(`/courses/${curso}/grupos/`, undefined, centro),
+  asignarStaff: (centro: string, curso: number | string, inscripciones: (number | string)[], staff: number | null) =>
+    request<GruposEdicion>(`/courses/${curso}/asignar-staff/`, enviar('POST', { inscripciones, staff }), centro),
+  repartirStaff: (centro: string, curso: number | string, staff: number[]) =>
+    request<GruposEdicion>(`/courses/${curso}/repartir-staff/`, enviar('POST', { staff }), centro),
+  getMiGrupo: (centro: string, curso?: number | string) =>
+    getList<EstudianteGrupo>(`/mi-grupo/${curso ? `?course=${curso}` : ''}`, centro),
+  getNotas: (centro: string, filtro: { inscripcion?: number | string; persona?: number | string }) => {
+    const query = new URLSearchParams()
+    if (filtro.inscripcion) query.set('inscripcion', String(filtro.inscripcion))
+    if (filtro.persona) query.set('persona', String(filtro.persona))
+    return getList<NotaObservador>(`/notas/?${query.toString()}`, centro)
+  },
+  createNota: (centro: string, data: { inscripcion: number | string; tipo: TipoNota; texto: string }) =>
+    request<NotaObservador>('/notas/', enviar('POST', data), centro),
+  deleteNota: (centro: string, id: number | string) =>
+    request<void>(`/notas/${id}/`, enviar('DELETE'), centro),
   asignarDirector: (centro: string, curso: number | string, entrenador: number | string) =>
     request<PeriodoDirector>(`/courses/${curso}/director/`, enviar('POST', { entrenador }), centro),
   quitarDirector: (centro: string, curso: number | string) =>

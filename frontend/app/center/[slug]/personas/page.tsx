@@ -7,6 +7,7 @@ import { auth } from '@/lib/auth'
 import { fecha } from '@/lib/formato'
 import { useSesionRequerida } from '@/lib/useSesion'
 import LlamadasInvitacion from '@/components/LlamadasInvitacion'
+import NotasObservador from '@/components/NotasObservador'
 
 const coloresEtapa = {
   ESTUDIANTE: 'bg-green-100 text-green-800',
@@ -254,6 +255,20 @@ export default function CenterPersonas() {
                     ediciones={ediciones}
                     usuarioEmail={sesion?.usuario.email}
                     puedeEliminarTodas={esAdmin}
+                  />
+                </div>
+              )}
+
+              {seleccionada && esAdmin && (
+                <div className="bg-white rounded-lg shadow p-6">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-1">Notas del observador</h3>
+                  <p className="text-xs text-gray-500 mb-4">Las escribe el staff. La persona no las ve.</p>
+                  <NotasObservador
+                    centro={slug}
+                    filtro={{ persona: seleccionada.id }}
+                    inscripciones={seleccionada.inscripciones.filter(i => !['rejected', 'dropped'].includes(i.status))}
+                    usuarioId={sesion?.usuario.id}
+                    puedeEliminarTodas
                   />
                 </div>
               )}

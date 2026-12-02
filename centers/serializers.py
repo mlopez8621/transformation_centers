@@ -6,9 +6,10 @@ from django.utils import timezone
 from rest_framework import serializers
 from tenants.models import Membresia
 from .camino import camino_de, inscripciones_de
+from .grupos import NO_CUENTAN, nombre_de, staff_del_centro
 from .models import (
-    Asistencia, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion, Pago,
-    Persona, Schedule,
+    Asistencia, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion,
+    NotaObservador, Pago, Persona, Schedule,
 )
 
 
@@ -238,9 +239,9 @@ class EnrollmentSerializer(serializers.ModelSerializer):
             'id', 'student', 'student_name', 'student_email', 'persona', 'new_student_name',
             'new_student_email', 'new_student_celular', 'angel_nombre', 'angel_celular',
             'course', 'tenant', 'status', 'enrollment_date', 'grade', 'notes',
-            'valor', 'pagado', 'saldo', 'estado_pago', 'puede_ingresar',
+            'valor', 'pagado', 'saldo', 'estado_pago', 'puede_ingresar', 'staff',
         ]
-        read_only_fields = ['id', 'tenant', 'student_name', 'student_email', 'enrollment_date', 'estado_pago']
+        read_only_fields = ['id', 'tenant', 'student_name', 'student_email', 'enrollment_date', 'estado_pago', 'staff']
         # La unicidad estudiante + edición se valida en validate(): el estudiante
         # puede no existir todavía y crearse a partir de new_student_email.
         validators = []
@@ -503,3 +504,65 @@ class MarcarAsistenciaSerializer(serializers.Serializer):
             asistencia.entro_sala, asistencia.sala_por = hora, quien
         asistencia.save()
         return asistencia
+
+
+class StaffDelCentroField(serializers.PrimaryKeyRelatedField):
+    """Usuario con membresía de staff activa en el centro de la edición."""
+
+    default_error_messages = {'does_not_exist': 'La persona no es staff activo de este centro.'}
+
+    def get_queryset(self):
+        return staff_del_centro(self.context['edicion'].tenant)
+
+
+class AsignarStaffSerializer(serializers.Serializer):
+    """Pone a las inscripciones indicadas en el grupo de `staff`, o las deja sin staff si es nulo."""
+
+    inscripciones = serializers.ListField(child=serializers.IntegerField(), allow_empty=False, max_length=500)
+    staff = StaffDelCentroField(allow_null=True)
+
+    def validate_inscripciones(self, ids):
+        edicion = self.context['edicion']
+        inscripciones = Enrollment.objects.filter(course=edicion, pk__in=set(ids)).exclude(status__in=NO_CUENTAN)
+        if inscripciones.count() != len(set(ids)):
+            raise serializers.ValidationError('Hay inscripciones que no son de esta edición o no están activas.')
+        return inscripciones
+
+    def asignar(self):
+        return self.validated_data['inscripciones'].update(staff=self.validated_data['staff'])
+
+
+class RepartirStaffSerializer(serializers.Serializer):
+    staff = serializers.ListField(child=StaffDelCentroField(), allow_empty=False, max_length=100)
+
+    def validate_staff(self, staff):
+        return list({s.id: s for s in staff}.values())
+
+
+class NotaObservadorSerializer(serializers.ModelSerializer):
+    """Nota del observador sobre un estudiante. Lleva fecha y hora, autor y texto."""
+
+    tipo_nombre = serializers.CharField(source='get_tipo_display', read_only=True)
+    autor_nombre = serializers.SerializerMethodField()
+    course = serializers.IntegerField(source='inscripcion.course_id', read_only=True)
+    course_name = serializers.CharField(source='inscripcion.course.name', read_only=True)
+
+    class Meta:
+        model = NotaObservador
+        fields = [
+            'id', 'inscripcion', 'course', 'course_name', 'tipo', 'tipo_nombre', 'texto',
+            'autor', 'autor_nombre', 'tenant', 'created_at',
+        ]
+        read_only_fields = ['id', 'tenant', 'autor', 'created_at']
+
+    def get_autor_nombre(self, obj):
+        return nombre_de(obj.autor) if obj.autor else None
+
+    def validate_inscripcion(self, inscripcion):
+        return validar_mismo_centro(self, inscripcion, 'La inscripción no pertenece a este centro.')
+
+    def validate_texto(self, texto):
+        texto = texto.strip()
+        if not texto:
+            raise serializers.ValidationError('Escribe la nota.')
+        return texto

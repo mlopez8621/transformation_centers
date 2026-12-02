@@ -284,6 +284,18 @@ export default function CenterDashboard() {
           </div>
 
           <div className="bg-white rounded-lg shadow p-6">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">Grupos de staff</h3>
+            <p className="text-gray-600 mb-4">A quién acompaña cada staff en la edición</p>
+            <button
+              type="button"
+              onClick={() => router.push(`/center/${slug}/grupos`)}
+              className="w-full bg-indigo-600 text-white py-2 px-4 rounded-md hover:bg-indigo-700 transition-colors"
+            >
+              Ver Grupos
+            </button>
+          </div>
+
+          <div className="bg-white rounded-lg shadow p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Entrenadores</h3>
             <p className="text-gray-600 mb-4">Directorio de entrenadores para dirigir ediciones</p>
             <button
