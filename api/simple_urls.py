@@ -3,7 +3,8 @@ from rest_framework.routers import DefaultRouter
 from .simple_views import (
     api_root, SimpleTenantViewSet, SimpleProgramViewSet,
     SimpleCourseViewSet, SimpleEnrollmentViewSet, EntrenadorViewSet, PersonaViewSet, PagoViewSet,
-    ProspectoViewSet, LlamadaInvitacionViewSet, DiaEdicionViewSet, AlertaDesercionViewSet,
+    ProspectoViewSet, LlamadaInvitacionViewSet, DiaEdicionViewSet, AlertaDesercionViewSet, MiGrupoViewSet,
+    NotaObservadorViewSet,
 )
 from .auth_views import LoginView, LogoutView, MeView
 from .registration_views import register_center, check_slug_availability
@@ -20,6 +21,8 @@ router.register(r'prospectos', ProspectoViewSet, basename='prospecto')
 router.register(r'llamadas-invitacion', LlamadaInvitacionViewSet)
 router.register(r'dias', DiaEdicionViewSet)
 router.register(r'alertas-desercion', AlertaDesercionViewSet, basename='alerta-desercion')
+router.register(r'mi-grupo', MiGrupoViewSet, basename='mi-grupo')
+router.register(r'notas', NotaObservadorViewSet)
 
 urlpatterns = [
     path('', api_root, name='api-root'),

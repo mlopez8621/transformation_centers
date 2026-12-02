@@ -182,6 +182,9 @@ class Enrollment(TenantAwareModel):
     estado_pago = models.CharField(
         max_length=10, choices=EstadoPago.choices, default=EstadoPago.PENDIENTE, verbose_name='Estado de pago',
     )
+    staff = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='grupo', verbose_name='Staff a cargo',
+    )
 
     class Meta:
         verbose_name = 'Inscripción'
@@ -464,3 +467,27 @@ class Asistencia(TenantAwareModel):
 
     def __str__(self):
         return f'{self.inscripcion} · {self.dia}'
+
+
+class NotaObservador(TenantAwareModel):
+    """Lo que el staff observa de un estudiante en una edición. El estudiante no la ve."""
+
+    class Tipo(models.TextChoices):
+        OBSERVACION = 'OBSERVACION', 'Observación'
+        FALTA = 'FALTA', 'Falta'
+
+    inscripcion = models.ForeignKey(
+        Enrollment, on_delete=models.PROTECT, related_name='notas_observador', verbose_name='Inscripción',
+    )
+    tipo = models.CharField(max_length=12, choices=Tipo.choices, default=Tipo.OBSERVACION, verbose_name='Tipo')
+    texto = models.TextField(verbose_name='Texto')
+    autor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+', verbose_name='Autor')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Fecha y hora')
+
+    class Meta:
+        verbose_name = 'Nota del observador'
+        verbose_name_plural = 'Notas del observador'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.inscripcion} · {self.get_tipo_display()}'
