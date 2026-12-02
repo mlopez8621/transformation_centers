@@ -263,6 +263,7 @@ export interface EstudianteGrupo {
   angel_celular: string
   course: number | string
   course_name: string
+  nivel: Nivel
   estado_pago: EstadoPago
   staff: number | null
   dias_cerrados: number
@@ -328,6 +329,135 @@ export interface LlamadaSeguimiento {
   nota: string
   reprogramada_desde: number | string | null
   reprogramada_en: number | string | null
+}
+
+export interface ContactoStaff {
+  nombre: string
+  celular: string
+}
+
+export interface LlamadaDelEstudiante {
+  id: number | string
+  fecha_hora: string
+  estado: EstadoLlamada
+  estado_nombre: string
+  course_name: string
+  staff: ContactoStaff | null
+}
+
+export interface InicioEstudiante {
+  nombre: string
+  email: string
+  centro: string
+  persona: number | string | null
+  inscripciones: {
+    id: number | string
+    course_name: string
+    nivel: Nivel
+    start_date: string
+    end_date: string
+    estado_pago: EstadoPago
+    valor: number
+    pagado: number
+    saldo: number
+    staff: ContactoStaff | null
+    piezas: Record<CampoPieza, string> | null
+  }[]
+  proximas_llamadas: LlamadaDelEstudiante[]
+  llamadas_recientes: LlamadaDelEstudiante[]
+}
+
+export interface AspectoRueda {
+  id: number
+  nombre: string
+  orden: number
+  activo: boolean
+}
+
+export interface Rueda {
+  persona: number | string
+  nombre: string
+  aspectos: Pick<AspectoRueda, 'id' | 'nombre' | 'orden'>[]
+  carta: { aspecto: number; texto: string; updated_at: string | null }[]
+  evaluaciones: { id: number; fecha: string; puntajes: Record<string, number> }[]
+  puntaje_maximo: number
+}
+
+export interface MensajeChat {
+  id: number
+  texto: string
+  autor: number | null
+  autor_nombre: string
+  propio: boolean
+  created_at: string
+}
+
+export interface Conversacion {
+  id: number
+  tipo: 'DIRECTA' | 'GRUPO'
+  titulo: string
+  course: number
+  course_name: string
+  participa: boolean
+  sin_leer: number
+  ultimo_mensaje: MensajeChat | null
+}
+
+export type CampoPieza = 'contrato_empoderante' | 'estiramiento' | 'cancion_cuna' | 'cancion_estiramiento'
+
+export const PIEZAS_AVANZADO: [CampoPieza, string][] = [
+  ['contrato_empoderante', 'Contrato empoderante'],
+  ['estiramiento', 'Estiramiento'],
+  ['cancion_cuna', 'Canción de cuna'],
+  ['cancion_estiramiento', 'Canción del estiramiento'],
+]
+
+export interface PiezasAvanzado extends Record<CampoPieza, string> {
+  id: number
+  inscripcion: number | string
+  actualizado_por_nombre: string | null
+  updated_at: string
+}
+
+export interface Fundacion {
+  id: number
+  nombre: string
+  descripcion: string
+  contacto_nombre: string
+  contacto_celular: string
+  activa: boolean
+  total_recaudado: number
+}
+
+export interface EquipoPL {
+  id: number
+  course: number
+  course_name: string
+  nombre: string
+  integrantes_detalle: { id: number; nombre: string }[]
+  total_recaudado: number
+}
+
+export interface Legado {
+  id: number
+  equipo: number
+  equipo_nombre: string
+  course: number
+  course_name: string
+  nombre: string
+  fundacion: number
+  fundacion_nombre: string
+  descripcion: string
+  total_recaudado: number
+}
+
+export interface RecaudoLegado {
+  id: number
+  legado: number
+  fecha: string
+  valor: number
+  nota: string
+  registrado_por_nombre: string | null
 }
 
 export interface Enrollment {
@@ -534,6 +664,59 @@ export const api = {
     request<Persona>('/personas/', enviar('POST', data), centro),
   updatePersona: (centro: string, id: number | string, data: DatosPersona) =>
     request<Persona>(`/personas/${id}/`, enviar('PATCH', data), centro),
+  darAcceso: (centro: string, persona: number | string) =>
+    request<{ email: string; clave: string }>(`/personas/${persona}/acceso/`, enviar('POST', {}), centro),
+  getInicioEstudiante: (centro: string) => request<InicioEstudiante>('/estudiante/', undefined, centro),
+  cambiarClave: (actual: string, nueva: string) =>
+    request<void>('/auth/cambiar-clave/', enviar('POST', { actual, nueva })),
+  getAspectosRueda: (centro: string) => getList<AspectoRueda>('/aspectos-rueda/', centro),
+  createAspectoRueda: (centro: string, data: Partial<AspectoRueda>) =>
+    request<AspectoRueda>('/aspectos-rueda/', enviar('POST', data), centro),
+  updateAspectoRueda: (centro: string, id: number, data: Partial<AspectoRueda>) =>
+    request<AspectoRueda>(`/aspectos-rueda/${id}/`, enviar('PATCH', data), centro),
+  deleteAspectoRueda: (centro: string, id: number) =>
+    request<void>(`/aspectos-rueda/${id}/`, enviar('DELETE'), centro),
+  getRueda: (centro: string, persona?: number | string) =>
+    request<Rueda>(`/rueda/${persona ? `?persona=${persona}` : ''}`, undefined, centro),
+  guardarCarta: (centro: string, declaraciones: { aspecto: number; texto: string }[], persona?: number | string) =>
+    request<Rueda>('/rueda/carta/', enviar('POST', { declaraciones, ...(persona ? { persona } : {}) }), centro),
+  puntuarRueda: (centro: string, puntajes: { aspecto: number; valor: number }[], persona?: number | string) =>
+    request<Rueda>('/rueda/evaluaciones/', enviar('POST', { puntajes, ...(persona ? { persona } : {}) }), centro),
+  getConversaciones: (centro: string, todas = false) =>
+    getList<Conversacion>(`/conversaciones/${todas ? '?todas=1' : ''}`, centro),
+  getMensajes: (centro: string, conversacion: number, despues = 0) =>
+    request<MensajeChat[]>(`/conversaciones/${conversacion}/mensajes/${despues ? `?despues=${despues}` : ''}`, undefined, centro),
+  enviarMensaje: (centro: string, conversacion: number, texto: string) =>
+    request<MensajeChat>(`/conversaciones/${conversacion}/mensajes/`, enviar('POST', { texto }), centro),
+  getPiezas: (centro: string, inscripcion: number | string) =>
+    request<PiezasAvanzado[]>(`/piezas-avanzado/?inscripcion=${inscripcion}`, undefined, centro),
+  guardarPiezas: (centro: string, inscripcion: number | string, piezas: Record<CampoPieza, string>) =>
+    request<PiezasAvanzado>('/piezas-avanzado/', enviar('POST', { inscripcion, ...piezas }), centro),
+  getFundaciones: (centro: string) => getList<Fundacion>('/fundaciones/', centro),
+  createFundacion: (centro: string, data: Partial<Fundacion>) =>
+    request<Fundacion>('/fundaciones/', enviar('POST', data), centro),
+  updateFundacion: (centro: string, id: number, data: Partial<Fundacion>) =>
+    request<Fundacion>(`/fundaciones/${id}/`, enviar('PATCH', data), centro),
+  getEquiposPL: (centro: string, curso: number | string) =>
+    getList<EquipoPL>(`/equipos-pl/?course=${curso}`, centro),
+  createEquipoPL: (centro: string, data: { course: number | string; nombre: string; integrantes: (number | string)[] }) =>
+    request<EquipoPL>('/equipos-pl/', enviar('POST', data), centro),
+  updateEquipoPL: (centro: string, id: number, data: { nombre?: string; integrantes?: (number | string)[] }) =>
+    request<EquipoPL>(`/equipos-pl/${id}/`, enviar('PATCH', data), centro),
+  deleteEquipoPL: (centro: string, id: number) =>
+    request<void>(`/equipos-pl/${id}/`, enviar('DELETE'), centro),
+  getLegados: (centro: string, curso: number | string) =>
+    getList<Legado>(`/legados/?course=${curso}`, centro),
+  createLegado: (centro: string, data: { equipo: number; nombre: string; fundacion: number; descripcion?: string }) =>
+    request<Legado>('/legados/', enviar('POST', data), centro),
+  deleteLegado: (centro: string, id: number) =>
+    request<void>(`/legados/${id}/`, enviar('DELETE'), centro),
+  getRecaudos: (centro: string, legado: number) =>
+    getList<RecaudoLegado>(`/recaudos-legado/?legado=${legado}`, centro),
+  createRecaudo: (centro: string, data: { legado: number; valor: number; fecha?: string; nota?: string }) =>
+    request<RecaudoLegado>('/recaudos-legado/', enviar('POST', data), centro),
+  deleteRecaudo: (centro: string, id: number) =>
+    request<void>(`/recaudos-legado/${id}/`, enviar('DELETE'), centro),
   deleteEnrollment: (centro: string, id: number | string) =>
     request<void>(`/enrollments/${id}/`, enviar('DELETE'), centro),
 }

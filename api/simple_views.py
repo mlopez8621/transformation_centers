@@ -2,26 +2,34 @@ from datetime import date, datetime, time
 
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action, api_view, permission_classes
-from rest_framework.exceptions import MethodNotAllowed, PermissionDenied, ValidationError
+from rest_framework.exceptions import MethodNotAllowed, NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch, Q, Sum
+from django.db.models.functions import Coalesce
 from django.http import JsonResponse
 from django.utils import timezone
 from tenants.models import Tenant
 from centers.asistencia import alertas_de_desercion, planilla_del_dia
 from centers.camino import Etapa, camino_de
+from centers.chat import (
+    asegurar_conversaciones, datos_mensaje, mensajes_de, participa, puede_leer, resumen as resumen_conversaciones,
+)
+from centers.estudiante import AccesoNoPermitido, dar_acceso, inicio_del_estudiante
+from centers.rueda import datos_rueda, es_la_persona, guardar_carta, puede_acompanar, registrar_evaluacion
 from centers.grupos import datos_estudiante, grupos_de_edicion, inscripciones_del_grupo, repartir
 from centers.models import (
-    Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion, LlamadaSeguimiento,
-    NotaObservador, Pago, Persona,
+    AspectoRueda, Conversacion, Mensaje, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, EquipoPL,
+    Fundacion, Legado, LlamadaInvitacion, LlamadaSeguimiento, NotaObservador, Pago, Persona, PiezasAvanzado, RecaudoLegado,
 )
 from tenants.serializers import TenantSerializer
 from centers.serializers import (
+    AspectoRuedaSerializer, CartaDeLogrosSerializer, EvaluacionRuedaSerializer,
     AsignarDirectorSerializer, AsignarStaffSerializer, CourseSerializer, DiaEdicionSerializer,
-    DirectorEdicionSerializer, EnrollmentSerializer, EntrenadorSerializer, GenerarDiasSerializer,
+    DirectorEdicionSerializer, EnrollmentSerializer, EntrenadorSerializer, EquipoPLSerializer, FundacionSerializer,
+    GenerarDiasSerializer, LegadoSerializer, RecaudoLegadoSerializer,
     LlamadaInvitacionSerializer, LlamadaSeguimientoSerializer, MarcarAsistenciaSerializer, NotaObservadorSerializer,
-    PagoSerializer, PersonaSerializer, ProgramarSeguimientoSerializer, ProgramSerializer,
+    PagoSerializer, PersonaSerializer, PiezasAvanzadoSerializer, ProgramarSeguimientoSerializer, ProgramSerializer,
     ReprogramarLlamadaSerializer, RepartirStaffSerializer, datos_prospecto,
 )
 from .centro import CentroViewSet, PermisoTenant, Rol
@@ -58,6 +66,16 @@ def api_root(request):
             'mi_grupo': '/api/mi-grupo/',
             'notas': '/api/notas/',
             'llamadas_seguimiento': '/api/llamadas-seguimiento/',
+            'estudiante': '/api/estudiante/',
+            'aspectos_rueda': '/api/aspectos-rueda/',
+            'rueda': '/api/rueda/',
+            'conversaciones': '/api/conversaciones/',
+            'piezas_avanzado': '/api/piezas-avanzado/',
+            'fundaciones': '/api/fundaciones/',
+            'equipos_pl': '/api/equipos-pl/',
+            'legados': '/api/legados/',
+            'recaudos_legado': '/api/recaudos-legado/',
+            'cambiar_clave': '/api/auth/cambiar-clave/',
         }
     })
 
@@ -486,3 +504,250 @@ class PersonaViewSet(CentroViewSet):
                 | Q(documento__icontains=texto) | Q(angel_nombre__icontains=texto)
             )
         return queryset
+
+    @action(detail=True, methods=['post'])
+    def acceso(self, request, pk=None):
+        """Genera una contraseña nueva para que la persona entre a su pantalla. Se muestra una sola vez."""
+        persona = self.get_object()
+        try:
+            clave = dar_acceso(persona)
+        except AccesoNoPermitido as error:
+            raise ValidationError({'detail': str(error)})
+        return Response({'email': persona.user.email, 'clave': clave})
+
+
+class AspectoRuedaViewSet(CentroViewSet):
+    """Aspectos de la rueda de la vida del centro. Los ajusta el administrador; todos los consultan."""
+    queryset = AspectoRueda.objects.all()
+    serializer_class = AspectoRuedaSerializer
+    roles_lectura = (Rol.ADMIN_CENTRO, Rol.REGISTRO, Rol.STAFF, Rol.ESTUDIANTE)
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
+    pagination_class = None
+    mensaje_protegido = 'Este aspecto ya tiene declaraciones o puntajes. Desactívalo en lugar de eliminarlo.'
+
+    def list(self, request, *args, **kwargs):
+        if self.centro is not None:
+            AspectoRueda.del_centro(self.centro)
+        return super().list(request, *args, **kwargs)
+
+
+class RuedaViewSet(CentroViewSet):
+    """Rueda de la vida de una persona: su carta de logros y sus puntajes en el tiempo.
+
+    El estudiante ve y escribe la suya (sin `?persona=`); el staff, la de las personas de su grupo;
+    el administrador, la de cualquiera.
+    """
+    queryset = Persona.objects.select_related('user')
+    http_method_names = ['get', 'post', 'head', 'options']
+    roles_lectura = (Rol.ADMIN_CENTRO, Rol.STAFF, Rol.ESTUDIANTE)
+    roles_escritura = (Rol.ADMIN_CENTRO, Rol.STAFF, Rol.ESTUDIANTE)
+
+    def persona(self):
+        if self.centro is None:
+            raise ValidationError({'detail': 'Indica el centro en el encabezado X-Centro.'})
+        user = self.request.user
+        persona_id = self.request.query_params.get('persona') or self.request.data.get('persona')
+        if not persona_id:
+            persona = Persona.objects.filter(tenant=self.centro, user=user).select_related('user').first()
+            if persona is None or not es_la_persona(user, persona):
+                raise ValidationError({'persona': 'Indica de quién es la rueda.'})
+            return persona
+        persona = self.get_queryset().filter(pk=persona_id).first()
+        if persona is None:
+            raise NotFound('Persona no encontrada.')
+        if not (es_la_persona(user, persona) or puede_acompanar(user, persona)):
+            raise PermissionDenied('Solo ves la rueda de las personas de tu grupo.')
+        return persona
+
+    def list(self, request, *args, **kwargs):
+        return Response(datos_rueda(self.persona()))
+
+    def retrieve(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)
+
+    def create(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)
+
+    @action(detail=False, methods=['post'])
+    def carta(self, request):
+        """Guarda las declaraciones de los aspectos indicados."""
+        persona = self.persona()
+        entrada = CartaDeLogrosSerializer(data=request.data, context={'persona': persona})
+        entrada.is_valid(raise_exception=True)
+        guardar_carta(persona, entrada.validated_data['declaraciones'])
+        return Response(datos_rueda(persona))
+
+    @action(detail=False, methods=['post'])
+    def evaluaciones(self, request):
+        """Registra una puntuación nueva de todos los aspectos. No cambia las anteriores."""
+        persona = self.persona()
+        entrada = EvaluacionRuedaSerializer(data=request.data, context={'persona': persona})
+        entrada.is_valid(raise_exception=True)
+        registrar_evaluacion(persona, entrada.validated_data['puntajes'], request.user)
+        return Response(datos_rueda(persona), status=status.HTTP_201_CREATED)
+
+
+class ConversacionViewSet(CentroViewSet):
+    """Mensajes del staff con su grupo: una conversación directa por estudiante y una de grupo por edición.
+
+    El administrador puede revisar todas con `?todas=1` (y `?course=`), pero solo escriben los participantes.
+    """
+    queryset = Conversacion.objects.select_related('course', 'staff', 'inscripcion__student')
+    http_method_names = ['get', 'post', 'head', 'options']
+    roles_lectura = (Rol.ADMIN_CENTRO, Rol.STAFF, Rol.ESTUDIANTE)
+    roles_escritura = (Rol.ADMIN_CENTRO, Rol.STAFF, Rol.ESTUDIANTE)
+    LARGO_MAXIMO = 4000
+
+    def list(self, request, *args, **kwargs):
+        if self.centro is None:
+            raise ValidationError({'detail': 'Indica el centro en el encabezado X-Centro.'})
+        user = request.user
+        params = request.query_params
+        if params.get('todas') in ('1', 'true') and ve_todos_los_grupos(user, self.centro):
+            conversaciones = self.get_queryset()
+        else:
+            conversaciones = asegurar_conversaciones(user, self.centro)
+        if params.get('course'):
+            conversaciones = conversaciones.filter(course_id=params['course'])
+        return Response(resumen_conversaciones(user, conversaciones))
+
+    def retrieve(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)
+
+    def create(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method, detail='Las conversaciones se crean solas a partir de los grupos.')
+
+    @action(detail=True, methods=['get', 'post'])
+    def mensajes(self, request, pk=None):
+        """GET trae los mensajes (`?despues=<id>` solo los nuevos) y marca leído; POST envía uno."""
+        conversacion = self.get_object()
+        user = request.user
+        if request.method == 'POST':
+            if not participa(user, conversacion):
+                raise PermissionDenied('Solo escriben el staff y las personas de su grupo.')
+            texto = (request.data.get('texto') or '').strip()
+            if not texto:
+                raise ValidationError({'texto': 'Escribe el mensaje.'})
+            if len(texto) > self.LARGO_MAXIMO:
+                raise ValidationError({'texto': f'El mensaje no puede pasar de {self.LARGO_MAXIMO} caracteres.'})
+            mensaje = Mensaje.objects.create(tenant=conversacion.tenant, conversacion=conversacion, autor=user, texto=texto)
+            return Response(datos_mensaje(mensaje, user), status=status.HTTP_201_CREATED)
+        if not puede_leer(user, conversacion):
+            raise PermissionDenied('No participas en esta conversación.')
+        try:
+            despues = int(request.query_params.get('despues') or 0)
+        except ValueError:
+            raise ValidationError({'despues': 'Debe ser el id de un mensaje.'})
+        return Response(mensajes_de(conversacion, user, despues))
+
+
+class PiezasAvanzadoViewSet(CentroViewSet):
+    """Piezas del Avanzado. Las escriben el staff del grupo y el administrador; el estudiante ve las suyas."""
+    queryset = PiezasAvanzado.objects.select_related('inscripcion__student', 'inscripcion__course', 'actualizado_por')
+    serializer_class = PiezasAvanzadoSerializer
+    roles_lectura = (Rol.ADMIN_CENTRO, Rol.STAFF, Rol.ESTUDIANTE)
+    roles_escritura = (Rol.ADMIN_CENTRO, Rol.STAFF)
+    http_method_names = ['get', 'post', 'patch', 'head', 'options']
+    pagination_class = None
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        user = self.request.user
+        if not ve_todos_los_grupos(user, self.centro):
+            queryset = queryset.filter(Q(inscripcion__staff=user) | Q(inscripcion__student=user))
+        inscripcion = self.request.query_params.get('inscripcion')
+        return queryset.filter(inscripcion_id=inscripcion) if inscripcion else queryset
+
+    def exigir_grupo(self, inscripcion):
+        user = self.request.user
+        if not ve_todos_los_grupos(user, self.centro) and inscripcion.staff_id != user.id:
+            raise PermissionDenied('Solo escribes las piezas de estudiantes de tu grupo.')
+
+    def perform_create(self, serializer):
+        self.exigir_grupo(serializer.validated_data['inscripcion'])
+        serializer.save(tenant=self.centro, actualizado_por=self.request.user)
+
+    def perform_update(self, serializer):
+        self.exigir_grupo(serializer.instance.inscripcion)
+        serializer.save(actualizado_por=self.request.user)
+
+
+class EstudianteViewSet(CentroViewSet):
+    """Pantalla del estudiante: sus entrenamientos, su pago y sus llamadas pendientes con el staff."""
+    queryset = Enrollment.objects.none()
+    http_method_names = ['get', 'head', 'options']
+    roles_lectura = (Rol.ESTUDIANTE,)
+
+    def list(self, request, *args, **kwargs):
+        if self.centro is None:
+            raise ValidationError({'detail': 'Indica el centro en el encabezado X-Centro.'})
+        return Response(inicio_del_estudiante(self.centro, request.user))
+
+    def retrieve(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)
+
+
+def con_total(queryset, camino):
+    return queryset.annotate(total_recaudado=Coalesce(Sum(camino), 0))
+
+
+class FundacionViewSet(CentroViewSet):
+    """Fundaciones que reciben los legados del PL, con lo recaudado para cada una."""
+    queryset = Fundacion.objects.all()
+    serializer_class = FundacionSerializer
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
+    pagination_class = None
+    mensaje_protegido = 'Esta fundación ya recibe legados. Desactívala en lugar de eliminarla.'
+
+    def get_queryset(self):
+        queryset = con_total(super().get_queryset(), 'legados__recaudos__valor')
+        return queryset.filter(activa=True) if self.request.query_params.get('activa') else queryset
+
+
+class EquipoPLViewSet(CentroViewSet):
+    """Equipos de las ediciones del Programa de Liderazgo y sus integrantes."""
+    queryset = EquipoPL.objects.select_related('course')
+    serializer_class = EquipoPLSerializer
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
+    pagination_class = None
+    mensaje_protegido = 'Este equipo ya tiene legados. Elimínalos antes de eliminar el equipo.'
+
+    def get_queryset(self):
+        queryset = con_total(super().get_queryset(), 'legados__recaudos__valor').prefetch_related('integrantes__student')
+        course = self.request.query_params.get('course')
+        return queryset.filter(course_id=course) if course else queryset
+
+
+class LegadoViewSet(CentroViewSet):
+    """Legados de los equipos del PL, con el total de inspiración o enrolamiento recolectado."""
+    queryset = Legado.objects.select_related('equipo__course', 'fundacion')
+    serializer_class = LegadoSerializer
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
+    pagination_class = None
+    mensaje_protegido = 'Este legado ya tiene recaudos. Elimínalos antes de eliminar el legado.'
+
+    def get_queryset(self):
+        queryset = con_total(super().get_queryset(), 'recaudos__valor')
+        filtros = {
+            'equipo_id': self.request.query_params.get('equipo'),
+            'equipo__course_id': self.request.query_params.get('course'),
+            'fundacion_id': self.request.query_params.get('fundacion'),
+        }
+        return queryset.filter(**{campo: valor for campo, valor in filtros.items() if valor})
+
+
+class RecaudoLegadoViewSet(CentroViewSet):
+    """Recaudos de un legado. Los registra oficina o el administrador."""
+    queryset = RecaudoLegado.objects.select_related('registrado_por')
+    serializer_class = RecaudoLegadoSerializer
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
+    roles_escritura = (Rol.ADMIN_CENTRO, Rol.REGISTRO)
+    pagination_class = None
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        legado = self.request.query_params.get('legado')
+        return queryset.filter(legado_id=legado) if legado else queryset
+
+    def perform_create(self, serializer):
+        serializer.save(tenant=self.centro, registrado_por=self.request.user)

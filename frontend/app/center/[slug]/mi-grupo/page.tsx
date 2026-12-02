@@ -3,9 +3,21 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import NotasObservador from '@/components/NotasObservador'
+import PiezasAvanzado from '@/components/PiezasAvanzado'
+import RuedaDeLaVida from '@/components/RuedaDeLaVida'
 import { api, ESTADOS_PAGO, EstudianteGrupo, Tenant } from '@/lib/api'
 import { auth, ROLES_GRUPO, ROLES_PANEL_CENTRO } from '@/lib/auth'
 import { useSesionRequerida } from '@/lib/useSesion'
+
+type Panel = 'notas' | 'rueda' | 'piezas'
+
+const PANELES: [Panel, string][] = [['notas', 'Notas'], ['rueda', 'Rueda'], ['piezas', 'Piezas']]
+
+const disponible = (panel: Panel, estudiante: EstudianteGrupo) => {
+  if (panel === 'rueda') return Boolean(estudiante.persona)
+  if (panel === 'piezas') return estudiante.nivel === 'AVANZADO'
+  return true
+}
 
 export default function CenterMiGrupo() {
   const params = useParams()
@@ -20,7 +32,7 @@ export default function CenterMiGrupo() {
   const [center, setCenter] = useState<Tenant | null>(null)
   const [estudiantes, setEstudiantes] = useState<EstudianteGrupo[]>([])
   const [edicion, setEdicion] = useState('')
-  const [abierto, setAbierto] = useState<number | string | null>(null)
+  const [abierto, setAbierto] = useState<{ inscripcion: number | string; panel: Panel } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -60,8 +72,12 @@ export default function CenterMiGrupo() {
             </div>
           </div>
           <div className="flex gap-3">
+            <button type="button" onClick={() => router.push(`/center/${slug}/mensajes`)} className="bg-indigo-50 text-indigo-700 px-4 py-2 rounded-md hover:bg-indigo-100">Mensajes</button>
             <button type="button" onClick={() => router.push(`/center/${slug}/llamadas`)} className="bg-indigo-50 text-indigo-700 px-4 py-2 rounded-md hover:bg-indigo-100">Llamadas</button>
             <button type="button" onClick={() => router.push(`/center/${slug}/llegada`)} className="bg-indigo-50 text-indigo-700 px-4 py-2 rounded-md hover:bg-indigo-100">Llegada</button>
+            {estudiantes.some(e => e.nivel === 'PL') && (
+              <button type="button" onClick={() => router.push(`/center/${slug}/legados`)} className="bg-indigo-50 text-indigo-700 px-4 py-2 rounded-md hover:bg-indigo-100">Legados</button>
+            )}
             {!veePanel && (
               <button type="button" onClick={() => { auth.logout(); router.replace('/login') }} className="bg-gray-100 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-200">Salir</button>
             )}
@@ -105,16 +121,29 @@ export default function CenterMiGrupo() {
                       {estudiante.angel_celular && (
                         <p className="text-gray-600">Ángel {estudiante.angel_nombre}: <a href={`tel:${estudiante.angel_celular}`} className="text-indigo-700 hover:underline">{estudiante.angel_celular}</a></p>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => setAbierto(abierto === estudiante.inscripcion ? null : estudiante.inscripcion)}
-                        className="text-indigo-700 hover:underline"
-                      >
-                        {abierto === estudiante.inscripcion ? 'Cerrar notas' : 'Notas'}
-                      </button>
+                      <div className="space-x-3">
+                        {PANELES.filter(([panel]) => disponible(panel, estudiante)).map(([panel, etiqueta]) => {
+                          const activo = abierto?.inscripcion === estudiante.inscripcion && abierto.panel === panel
+                          return (
+                            <button key={panel} type="button" onClick={() => setAbierto(activo ? null : { inscripcion: estudiante.inscripcion, panel })} className="text-indigo-700 hover:underline">
+                              {activo ? `Cerrar ${etiqueta.toLowerCase()}` : etiqueta}
+                            </button>
+                          )
+                        })}
+                      </div>
                     </div>
                   </div>
-                  {abierto === estudiante.inscripcion && (
+                  {abierto?.inscripcion === estudiante.inscripcion && abierto.panel === 'rueda' && estudiante.persona && (
+                    <div className="rounded-md bg-gray-50 p-4">
+                      <RuedaDeLaVida centro={slug} persona={estudiante.persona} />
+                    </div>
+                  )}
+                  {abierto?.inscripcion === estudiante.inscripcion && abierto.panel === 'piezas' && (
+                    <div className="rounded-md bg-gray-50 p-4">
+                      <PiezasAvanzado centro={slug} inscripcion={estudiante.inscripcion} />
+                    </div>
+                  )}
+                  {abierto?.inscripcion === estudiante.inscripcion && abierto.panel === 'notas' && (
                     <div className="rounded-md bg-gray-50 p-4">
                       <NotasObservador
                         centro={slug}
