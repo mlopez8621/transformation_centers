@@ -8,8 +8,8 @@ from tenants.models import Membresia
 from .camino import camino_de, inscripciones_de
 from .grupos import NO_CUENTAN, nombre_de, staff_del_centro
 from .models import (
-    Asistencia, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion,
-    LlamadaSeguimiento, NotaObservador, Pago, Persona, Schedule,
+    AspectoRueda, Asistencia, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion,
+    LlamadaSeguimiento, NotaObservador, Pago, Persona, PuntajeAspecto, Schedule,
 )
 from .seguimiento import fechas_de_la_serie, hasta_por_defecto
 
@@ -714,3 +714,66 @@ class ReprogramarLlamadaSerializer(serializers.Serializer):
             fecha_hora=self.validated_data['fecha_hora'], nota=self.validated_data.get('nota', ''),
             reprogramada_desde=llamada, creada_por=user,
         )
+
+
+class AspectoRuedaSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AspectoRueda
+        fields = ['id', 'nombre', 'orden', 'activo', 'tenant']
+        read_only_fields = ['id', 'tenant']
+
+    def validate_nombre(self, nombre):
+        nombre = nombre.strip()
+        centro = self.context.get('centro')
+        repetido = AspectoRueda.objects.filter(tenant=centro, nombre__iexact=nombre)
+        if self.instance is not None:
+            repetido = repetido.exclude(pk=self.instance.pk)
+        if repetido.exists():
+            raise serializers.ValidationError('Ya hay un aspecto con ese nombre.')
+        return nombre
+
+
+class _AspectosDeLaPersona(serializers.Serializer):
+    """Valida que los aspectos sean los activos del centro de la persona del contexto."""
+
+    def aspectos_activos(self):
+        return {a.id: a for a in AspectoRueda.del_centro(self.context['persona'].tenant)}
+
+    def por_aspecto(self, items, campo, exigir_todos):
+        activos = self.aspectos_activos()
+        resultado = {}
+        for item in items:
+            aspecto = activos.get(item['aspecto'])
+            if aspecto is None:
+                raise serializers.ValidationError(f'El aspecto {item["aspecto"]} no está activo en este centro.')
+            if aspecto in resultado:
+                raise serializers.ValidationError(f'El aspecto «{aspecto.nombre}» está repetido.')
+            resultado[aspecto] = item[campo]
+        if exigir_todos and len(resultado) != len(activos):
+            faltan = [a.nombre for a in activos.values() if a not in resultado]
+            raise serializers.ValidationError(f'Falta puntuar: {", ".join(faltan)}.')
+        return resultado
+
+
+class DeclaracionItemSerializer(serializers.Serializer):
+    aspecto = serializers.IntegerField()
+    texto = serializers.CharField(allow_blank=True, max_length=2000, trim_whitespace=True)
+
+
+class PuntajeItemSerializer(serializers.Serializer):
+    aspecto = serializers.IntegerField()
+    valor = serializers.IntegerField(min_value=0, max_value=PuntajeAspecto.PUNTAJE_MAXIMO)
+
+
+class CartaDeLogrosSerializer(_AspectosDeLaPersona):
+    declaraciones = DeclaracionItemSerializer(many=True, allow_empty=False)
+
+    def validate_declaraciones(self, items):
+        return self.por_aspecto(items, 'texto', exigir_todos=False)
+
+
+class EvaluacionRuedaSerializer(_AspectosDeLaPersona):
+    puntajes = PuntajeItemSerializer(many=True, allow_empty=False)
+
+    def validate_puntajes(self, items):
+        return self.por_aspecto(items, 'valor', exigir_todos=True)

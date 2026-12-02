@@ -307,6 +307,20 @@ export default function CenterDashboard() {
             </button>
           </div>
 
+          {puedeConfigurar && (
+            <div className="bg-white rounded-lg shadow p-6">
+              <h3 className="text-lg font-semibold text-gray-900 mb-4">Rueda de la vida</h3>
+              <p className="text-gray-600 mb-4">Aspectos de la cometa y de la carta de logros</p>
+              <button
+                type="button"
+                onClick={() => router.push(`/center/${slug}/aspectos`)}
+                className="w-full bg-indigo-600 text-white py-2 px-4 rounded-md hover:bg-indigo-700 transition-colors"
+              >
+                Ajustar Aspectos
+              </button>
+            </div>
+          )}
+
           <div className="bg-white rounded-lg shadow p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Entrenadores</h3>
             <p className="text-gray-600 mb-4">Directorio de entrenadores para dirigir ediciones</p>

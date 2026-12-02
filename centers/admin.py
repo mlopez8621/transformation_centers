@@ -1,6 +1,6 @@
 from django.contrib import admin
 from .models import (
-    Asistencia, TransformationCenter, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador,
+    AspectoRueda, Asistencia, EvaluacionRueda, TransformationCenter, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador,
     LlamadaInvitacion, LlamadaSeguimiento, NotaObservador, Pago, Persona, Schedule,
 )
 
@@ -132,3 +132,16 @@ class LlamadaSeguimientoAdmin(admin.ModelAdmin):
     list_filter = ('tenant', 'estado', 'fecha_hora')
     search_fields = ('inscripcion__student__email', 'inscripcion__course__name')
     raw_id_fields = ('inscripcion', 'staff', 'reprogramada_desde', 'creada_por')
+
+
+@admin.register(AspectoRueda)
+class AspectoRuedaAdmin(admin.ModelAdmin):
+    list_display = ('nombre', 'tenant', 'orden', 'activo')
+    list_filter = ('tenant', 'activo')
+
+
+@admin.register(EvaluacionRueda)
+class EvaluacionRuedaAdmin(admin.ModelAdmin):
+    list_display = ('persona', 'fecha', 'registrada_por')
+    list_filter = ('tenant', 'fecha')
+    raw_id_fields = ('persona', 'registrada_por')
