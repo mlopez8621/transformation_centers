@@ -11,6 +11,7 @@ from django.utils import timezone
 from tenants.models import Tenant
 from centers.asistencia import alertas_de_desercion, planilla_del_dia
 from centers.camino import Etapa, camino_de
+from centers.estudiante import AccesoNoPermitido, dar_acceso, inicio_del_estudiante
 from centers.grupos import datos_estudiante, grupos_de_edicion, inscripciones_del_grupo, repartir
 from centers.models import (
     Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion, LlamadaSeguimiento,
@@ -58,6 +59,8 @@ def api_root(request):
             'mi_grupo': '/api/mi-grupo/',
             'notas': '/api/notas/',
             'llamadas_seguimiento': '/api/llamadas-seguimiento/',
+            'estudiante': '/api/estudiante/',
+            'cambiar_clave': '/api/auth/cambiar-clave/',
         }
     })
 
@@ -486,3 +489,28 @@ class PersonaViewSet(CentroViewSet):
                 | Q(documento__icontains=texto) | Q(angel_nombre__icontains=texto)
             )
         return queryset
+
+    @action(detail=True, methods=['post'])
+    def acceso(self, request, pk=None):
+        """Genera una contraseña nueva para que la persona entre a su pantalla. Se muestra una sola vez."""
+        persona = self.get_object()
+        try:
+            clave = dar_acceso(persona)
+        except AccesoNoPermitido as error:
+            raise ValidationError({'detail': str(error)})
+        return Response({'email': persona.user.email, 'clave': clave})
+
+
+class EstudianteViewSet(CentroViewSet):
+    """Pantalla del estudiante: sus entrenamientos, su pago y sus llamadas pendientes con el staff."""
+    queryset = Enrollment.objects.none()
+    http_method_names = ['get', 'head', 'options']
+    roles_lectura = (Rol.ESTUDIANTE,)
+
+    def list(self, request, *args, **kwargs):
+        if self.centro is None:
+            raise ValidationError({'detail': 'Indica el centro en el encabezado X-Centro.'})
+        return Response(inicio_del_estudiante(self.centro, request.user))
+
+    def retrieve(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)

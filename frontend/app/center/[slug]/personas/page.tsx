@@ -62,6 +62,20 @@ export default function CenterPersonas() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [acceso, setAcceso] = useState<{ persona: Persona['id']; email: string; clave: string } | null>(null)
+
+  const generarAcceso = async (persona: Persona) => {
+    if (!window.confirm(`¿Generar una contraseña nueva para ${persona.nombre}?`)) return
+    setSaving(true)
+    setError(null)
+    try {
+      setAcceso({ persona: persona.id, ...(await api.darAcceso(slug, persona.id)) })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo dar acceso')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   const buscar = async (consulta: string) => {
     const lista = await api.getPersonas(slug, consulta)
@@ -216,6 +230,25 @@ export default function CenterPersonas() {
                   {saving ? 'Guardando...' : 'Guardar'}
                 </button>
               </form>
+
+              {seleccionada && (
+                <div className="bg-white rounded-lg shadow p-6 space-y-3">
+                  <h3 className="text-lg font-semibold text-gray-900">Acceso a su pantalla</h3>
+                  <p className="text-sm text-gray-600">
+                    Genera una contraseña para que entre desde el celular con su correo. Si ya tenía una, deja de servir.
+                  </p>
+                  {acceso?.persona === seleccionada.id ? (
+                    <p className="rounded-md bg-green-50 px-4 py-3 text-sm text-green-800">
+                      Correo: <strong>{acceso.email}</strong> · Contraseña: <strong className="font-mono">{acceso.clave}</strong>
+                      <span className="block text-xs text-green-700">Entrégasela ahora: no se vuelve a mostrar.</span>
+                    </p>
+                  ) : (
+                    <button type="button" disabled={saving} onClick={() => void generarAcceso(seleccionada)} className="bg-indigo-600 text-white px-4 py-2 rounded-md hover:bg-indigo-700 disabled:opacity-60 text-sm">
+                      Dar acceso
+                    </button>
+                  )}
+                </div>
+              )}
 
               {seleccionada && (
                 <div className="bg-white rounded-lg shadow p-6">
