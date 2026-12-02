@@ -528,3 +528,86 @@ class LlamadaSeguimiento(TenantAwareModel):
 
     def __str__(self):
         return f'{self.inscripcion} · {self.fecha_hora:%Y-%m-%d %H:%M}'
+
+
+class AspectoRueda(TenantAwareModel):
+    """Aspecto de la rueda de la vida. La lista la ajusta cada centro; se desactiva en vez de borrarse."""
+
+    INICIALES = [
+        'Salud', 'Familia', 'Pareja y afecto', 'Trabajo y profesión', 'Dinero y finanzas',
+        'Amistades y vida social', 'Desarrollo personal', 'Espiritualidad',
+    ]
+
+    nombre = models.CharField(max_length=100, verbose_name='Nombre')
+    orden = models.PositiveSmallIntegerField(default=0, verbose_name='Orden')
+    activo = models.BooleanField(default=True, verbose_name='Activo')
+
+    class Meta:
+        verbose_name = 'Aspecto de la rueda'
+        verbose_name_plural = 'Aspectos de la rueda'
+        ordering = ['orden', 'id']
+        constraints = [
+            models.UniqueConstraint(fields=['tenant', 'nombre'], name='aspecto_unico_por_centro'),
+        ]
+
+    def __str__(self):
+        return self.nombre
+
+    @classmethod
+    def del_centro(cls, tenant):
+        """Aspectos activos del centro. La primera vez crea la lista inicial."""
+        if not cls.objects.filter(tenant=tenant).exists():
+            cls.objects.bulk_create([
+                cls(tenant=tenant, nombre=nombre, orden=orden) for orden, nombre in enumerate(cls.INICIALES, start=1)
+            ], ignore_conflicts=True)
+        return cls.objects.filter(tenant=tenant, activo=True)
+
+
+class DeclaracionAspecto(TenantAwareModel):
+    """Lo que la persona declara en un aspecto. Todas juntas forman su carta de logros."""
+
+    persona = models.ForeignKey(Persona, on_delete=models.CASCADE, related_name='declaraciones', verbose_name='Persona')
+    aspecto = models.ForeignKey(AspectoRueda, on_delete=models.PROTECT, related_name='declaraciones', verbose_name='Aspecto')
+    texto = models.TextField(verbose_name='Declaración')
+    updated_at = models.DateTimeField(auto_now=True, verbose_name='Última actualización')
+
+    class Meta:
+        verbose_name = 'Declaración'
+        verbose_name_plural = 'Declaraciones'
+        constraints = [
+            models.UniqueConstraint(fields=['persona', 'aspecto'], name='declaracion_unica_por_aspecto'),
+        ]
+
+    def __str__(self):
+        return f'{self.persona} · {self.aspecto}'
+
+
+class EvaluacionRueda(TenantAwareModel):
+    """Una puntuación completa de la rueda en una fecha. Las anteriores se conservan."""
+
+    persona = models.ForeignKey(Persona, on_delete=models.CASCADE, related_name='evaluaciones_rueda', verbose_name='Persona')
+    fecha = models.DateTimeField(default=timezone.now, verbose_name='Fecha')
+    registrada_por = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+', verbose_name='Registrada por')
+
+    class Meta:
+        verbose_name = 'Evaluación de la rueda'
+        verbose_name_plural = 'Evaluaciones de la rueda'
+        ordering = ['-fecha', '-id']
+
+    def __str__(self):
+        return f'{self.persona} · {self.fecha:%Y-%m-%d}'
+
+
+class PuntajeAspecto(models.Model):
+    PUNTAJE_MAXIMO = 10
+
+    evaluacion = models.ForeignKey(EvaluacionRueda, on_delete=models.CASCADE, related_name='puntajes', verbose_name='Evaluación')
+    aspecto = models.ForeignKey(AspectoRueda, on_delete=models.PROTECT, related_name='puntajes', verbose_name='Aspecto')
+    valor = models.PositiveSmallIntegerField(validators=[MaxValueValidator(PUNTAJE_MAXIMO)], verbose_name='Puntaje')
+
+    class Meta:
+        verbose_name = 'Puntaje'
+        verbose_name_plural = 'Puntajes'
+        constraints = [
+            models.UniqueConstraint(fields=['evaluacion', 'aspecto'], name='puntaje_unico_por_aspecto'),
+        ]

@@ -107,6 +107,11 @@ export default function InicioDelEstudiante() {
               )}
             </section>
 
+            <button type="button" onClick={() => router.push(`/estudiante/${slug}/rueda`)} className="w-full rounded-xl bg-white shadow p-4 text-left">
+              <span className="block text-lg font-semibold text-gray-900">Tu rueda de la vida</span>
+              <span className="text-sm text-gray-600">Tu cometa y tu carta de logros →</span>
+            </button>
+
             <section className="space-y-3">
               <h2 className="text-lg font-semibold text-gray-900">Tus entrenamientos</h2>
               {datos.inscripciones.length === 0 && <p className="rounded-xl bg-white shadow p-4 text-gray-600">Aún no tienes inscripciones.</p>}

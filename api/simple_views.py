@@ -2,7 +2,7 @@ from datetime import date, datetime, time
 
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action, api_view, permission_classes
-from rest_framework.exceptions import MethodNotAllowed, PermissionDenied, ValidationError
+from rest_framework.exceptions import MethodNotAllowed, NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from django.db import transaction
 from django.db.models import Prefetch, Q
@@ -12,13 +12,15 @@ from tenants.models import Tenant
 from centers.asistencia import alertas_de_desercion, planilla_del_dia
 from centers.camino import Etapa, camino_de
 from centers.estudiante import AccesoNoPermitido, dar_acceso, inicio_del_estudiante
+from centers.rueda import datos_rueda, es_la_persona, guardar_carta, puede_acompanar, registrar_evaluacion
 from centers.grupos import datos_estudiante, grupos_de_edicion, inscripciones_del_grupo, repartir
 from centers.models import (
-    Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion, LlamadaSeguimiento,
-    NotaObservador, Pago, Persona,
+    AspectoRueda, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion,
+    LlamadaSeguimiento, NotaObservador, Pago, Persona,
 )
 from tenants.serializers import TenantSerializer
 from centers.serializers import (
+    AspectoRuedaSerializer, CartaDeLogrosSerializer, EvaluacionRuedaSerializer,
     AsignarDirectorSerializer, AsignarStaffSerializer, CourseSerializer, DiaEdicionSerializer,
     DirectorEdicionSerializer, EnrollmentSerializer, EntrenadorSerializer, GenerarDiasSerializer,
     LlamadaInvitacionSerializer, LlamadaSeguimientoSerializer, MarcarAsistenciaSerializer, NotaObservadorSerializer,
@@ -60,6 +62,8 @@ def api_root(request):
             'notas': '/api/notas/',
             'llamadas_seguimiento': '/api/llamadas-seguimiento/',
             'estudiante': '/api/estudiante/',
+            'aspectos_rueda': '/api/aspectos-rueda/',
+            'rueda': '/api/rueda/',
             'cambiar_clave': '/api/auth/cambiar-clave/',
         }
     })
@@ -499,6 +503,77 @@ class PersonaViewSet(CentroViewSet):
         except AccesoNoPermitido as error:
             raise ValidationError({'detail': str(error)})
         return Response({'email': persona.user.email, 'clave': clave})
+
+
+class AspectoRuedaViewSet(CentroViewSet):
+    """Aspectos de la rueda de la vida del centro. Los ajusta el administrador; todos los consultan."""
+    queryset = AspectoRueda.objects.all()
+    serializer_class = AspectoRuedaSerializer
+    roles_lectura = (Rol.ADMIN_CENTRO, Rol.REGISTRO, Rol.STAFF, Rol.ESTUDIANTE)
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
+    pagination_class = None
+    mensaje_protegido = 'Este aspecto ya tiene declaraciones o puntajes. Desactívalo en lugar de eliminarlo.'
+
+    def list(self, request, *args, **kwargs):
+        if self.centro is not None:
+            AspectoRueda.del_centro(self.centro)
+        return super().list(request, *args, **kwargs)
+
+
+class RuedaViewSet(CentroViewSet):
+    """Rueda de la vida de una persona: su carta de logros y sus puntajes en el tiempo.
+
+    El estudiante ve y escribe la suya (sin `?persona=`); el staff, la de las personas de su grupo;
+    el administrador, la de cualquiera.
+    """
+    queryset = Persona.objects.select_related('user')
+    http_method_names = ['get', 'post', 'head', 'options']
+    roles_lectura = (Rol.ADMIN_CENTRO, Rol.STAFF, Rol.ESTUDIANTE)
+    roles_escritura = (Rol.ADMIN_CENTRO, Rol.STAFF, Rol.ESTUDIANTE)
+
+    def persona(self):
+        if self.centro is None:
+            raise ValidationError({'detail': 'Indica el centro en el encabezado X-Centro.'})
+        user = self.request.user
+        persona_id = self.request.query_params.get('persona') or self.request.data.get('persona')
+        if not persona_id:
+            persona = Persona.objects.filter(tenant=self.centro, user=user).select_related('user').first()
+            if persona is None or not es_la_persona(user, persona):
+                raise ValidationError({'persona': 'Indica de quién es la rueda.'})
+            return persona
+        persona = self.get_queryset().filter(pk=persona_id).first()
+        if persona is None:
+            raise NotFound('Persona no encontrada.')
+        if not (es_la_persona(user, persona) or puede_acompanar(user, persona)):
+            raise PermissionDenied('Solo ves la rueda de las personas de tu grupo.')
+        return persona
+
+    def list(self, request, *args, **kwargs):
+        return Response(datos_rueda(self.persona()))
+
+    def retrieve(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)
+
+    def create(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)
+
+    @action(detail=False, methods=['post'])
+    def carta(self, request):
+        """Guarda las declaraciones de los aspectos indicados."""
+        persona = self.persona()
+        entrada = CartaDeLogrosSerializer(data=request.data, context={'persona': persona})
+        entrada.is_valid(raise_exception=True)
+        guardar_carta(persona, entrada.validated_data['declaraciones'])
+        return Response(datos_rueda(persona))
+
+    @action(detail=False, methods=['post'])
+    def evaluaciones(self, request):
+        """Registra una puntuación nueva de todos los aspectos. No cambia las anteriores."""
+        persona = self.persona()
+        entrada = EvaluacionRuedaSerializer(data=request.data, context={'persona': persona})
+        entrada.is_valid(raise_exception=True)
+        registrar_evaluacion(persona, entrada.validated_data['puntajes'], request.user)
+        return Response(datos_rueda(persona), status=status.HTTP_201_CREATED)
 
 
 class EstudianteViewSet(CentroViewSet):

@@ -8,6 +8,7 @@ import { fecha } from '@/lib/formato'
 import { useSesionRequerida } from '@/lib/useSesion'
 import LlamadasInvitacion from '@/components/LlamadasInvitacion'
 import NotasObservador from '@/components/NotasObservador'
+import RuedaDeLaVida from '@/components/RuedaDeLaVida'
 
 const coloresEtapa = {
   ESTUDIANTE: 'bg-green-100 text-green-800',
@@ -289,6 +290,13 @@ export default function CenterPersonas() {
                     usuarioEmail={sesion?.usuario.email}
                     puedeEliminarTodas={esAdmin}
                   />
+                </div>
+              )}
+
+              {seleccionada && esAdmin && (
+                <div className="bg-white rounded-lg shadow p-6">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Rueda de la vida</h3>
+                  <RuedaDeLaVida centro={slug} persona={seleccionada.id} />
                 </div>
               )}
 

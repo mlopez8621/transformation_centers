@@ -365,6 +365,22 @@ export interface InicioEstudiante {
   llamadas_recientes: LlamadaDelEstudiante[]
 }
 
+export interface AspectoRueda {
+  id: number
+  nombre: string
+  orden: number
+  activo: boolean
+}
+
+export interface Rueda {
+  persona: number | string
+  nombre: string
+  aspectos: Pick<AspectoRueda, 'id' | 'nombre' | 'orden'>[]
+  carta: { aspecto: number; texto: string; updated_at: string | null }[]
+  evaluaciones: { id: number; fecha: string; puntajes: Record<string, number> }[]
+  puntaje_maximo: number
+}
+
 export interface Enrollment {
   id: number | string
   student?: number | string
@@ -574,6 +590,19 @@ export const api = {
   getInicioEstudiante: (centro: string) => request<InicioEstudiante>('/estudiante/', undefined, centro),
   cambiarClave: (actual: string, nueva: string) =>
     request<void>('/auth/cambiar-clave/', enviar('POST', { actual, nueva })),
+  getAspectosRueda: (centro: string) => getList<AspectoRueda>('/aspectos-rueda/', centro),
+  createAspectoRueda: (centro: string, data: Partial<AspectoRueda>) =>
+    request<AspectoRueda>('/aspectos-rueda/', enviar('POST', data), centro),
+  updateAspectoRueda: (centro: string, id: number, data: Partial<AspectoRueda>) =>
+    request<AspectoRueda>(`/aspectos-rueda/${id}/`, enviar('PATCH', data), centro),
+  deleteAspectoRueda: (centro: string, id: number) =>
+    request<void>(`/aspectos-rueda/${id}/`, enviar('DELETE'), centro),
+  getRueda: (centro: string, persona?: number | string) =>
+    request<Rueda>(`/rueda/${persona ? `?persona=${persona}` : ''}`, undefined, centro),
+  guardarCarta: (centro: string, declaraciones: { aspecto: number; texto: string }[], persona?: number | string) =>
+    request<Rueda>('/rueda/carta/', enviar('POST', { declaraciones, ...(persona ? { persona } : {}) }), centro),
+  puntuarRueda: (centro: string, puntajes: { aspecto: number; valor: number }[], persona?: number | string) =>
+    request<Rueda>('/rueda/evaluaciones/', enviar('POST', { puntajes, ...(persona ? { persona } : {}) }), centro),
   deleteEnrollment: (centro: string, id: number | string) =>
     request<void>(`/enrollments/${id}/`, enviar('DELETE'), centro),
 }
