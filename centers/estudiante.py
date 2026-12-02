@@ -23,6 +23,16 @@ def generar_clave():
     return ''.join(secrets.choice(ALFABETO_CLAVE) for _ in range(LARGO_CLAVE))
 
 
+def clave_nueva(user):
+    """Le pone una contraseña generada, activa la cuenta y cierra sus sesiones abiertas. Devuelve la clave."""
+    clave = generar_clave()
+    user.set_password(clave)
+    user.is_active = True
+    user.save(update_fields=['password', 'is_active'])
+    user.tokens_sesion.all().delete()
+    return clave
+
+
 def dar_acceso(persona):
     """Le pone una contraseña nueva a la persona y la deja como estudiante del centro. Devuelve la clave.
 
@@ -36,12 +46,7 @@ def dar_acceso(persona):
     if not membresia.is_active:
         membresia.is_active = True
         membresia.save(update_fields=['is_active'])
-    clave = generar_clave()
-    user.set_password(clave)
-    user.is_active = True
-    user.save(update_fields=['password', 'is_active'])
-    user.tokens_sesion.all().delete()
-    return clave
+    return clave_nueva(user)
 
 
 def celular_de(user, tenant):

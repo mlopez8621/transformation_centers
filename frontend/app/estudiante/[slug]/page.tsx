@@ -1,7 +1,8 @@
 'use client'
 
-import { FormEvent, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
+import CambiarClave from '@/components/CambiarClave'
 import { api, ESTADOS_PAGO, InicioEstudiante, LlamadaDelEstudiante, NIVELES, PIEZAS_AVANZADO } from '@/lib/api'
 import { auth } from '@/lib/auth'
 import { diaCalendario, diaEnBogota, fecha, hora, pesos } from '@/lib/formato'
@@ -33,11 +34,6 @@ export default function InicioDelEstudiante() {
   const [datos, setDatos] = useState<InicioEstudiante | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [sinLeer, setSinLeer] = useState(0)
-  const [verClave, setVerClave] = useState(false)
-  const [clave, setClave] = useState({ actual: '', nueva: '', repetir: '' })
-  const [mensajeClave, setMensajeClave] = useState<string | null>(null)
-  const [guardando, setGuardando] = useState(false)
-
   useEffect(() => {
     if (!slug || !sesion) return
     api.getInicioEstudiante(slug)
@@ -48,30 +44,9 @@ export default function InicioDelEstudiante() {
       .catch(() => setSinLeer(0))
   }, [slug, sesion])
 
-  const cambiarClave = async (event: FormEvent) => {
-    event.preventDefault()
-    setMensajeClave(null)
-    if (clave.nueva !== clave.repetir) {
-      setMensajeClave('Las dos contraseñas nuevas no coinciden.')
-      return
-    }
-    setGuardando(true)
-    try {
-      await api.cambiarClave(clave.actual, clave.nueva)
-      setClave({ actual: '', nueva: '', repetir: '' })
-      setMensajeClave('Listo, tu contraseña cambió.')
-    } catch (err) {
-      setMensajeClave(err instanceof Error ? err.message : 'No se pudo cambiar la contraseña')
-    } finally {
-      setGuardando(false)
-    }
-  }
-
   if (!sesion || (!datos && !error)) return <div className="min-h-screen bg-indigo-50 flex items-center justify-center"><p>Cargando...</p></div>
 
   const otrosCentros = sesion.membresias.filter(m => m.rol === 'ESTUDIANTE' && m.centro_slug !== slug)
-  const campo = 'mt-1 w-full rounded-lg border border-gray-300 px-3 py-3 text-base'
-
   return (
     <div className="min-h-screen bg-indigo-50">
       <header className="bg-indigo-700 text-white px-4 pt-6 pb-8">
@@ -135,7 +110,7 @@ export default function InicioDelEstudiante() {
                     {ESTADOS_PAGO[i.estado_pago]}
                     {i.saldo > 0 && <span className="text-amber-700"> · te falta {pesos(i.saldo)}</span>}
                   </p>
-                  {i.staff && <p className="text-sm text-gray-600">Tu staff: {i.staff.nombre}</p>}
+                  {i.staff && <p className="text-sm text-gray-600">{i.nivel === 'PL' ? 'Tu senior' : 'Tu staff'}: {i.staff.nombre}</p>}
                   {i.piezas && (
                     <details className="pt-2 text-sm">
                       <summary className="cursor-pointer font-medium text-indigo-700">Tus piezas del Avanzado</summary>
@@ -165,26 +140,7 @@ export default function InicioDelEstudiante() {
         )}
 
         <section className="rounded-xl bg-white shadow p-4">
-          <button type="button" onClick={() => setVerClave(!verClave)} className="text-sm font-medium text-gray-700">
-            {verClave ? 'Cerrar' : 'Cambiar mi contraseña'}
-          </button>
-          {verClave && (
-            <form onSubmit={cambiarClave} className="mt-3 space-y-3">
-              <label className="block text-sm text-gray-700">Contraseña actual
-                <input required type="password" autoComplete="current-password" value={clave.actual} onChange={e => setClave({ ...clave, actual: e.target.value })} className={campo} />
-              </label>
-              <label className="block text-sm text-gray-700">Nueva contraseña
-                <input required type="password" autoComplete="new-password" minLength={8} value={clave.nueva} onChange={e => setClave({ ...clave, nueva: e.target.value })} className={campo} />
-              </label>
-              <label className="block text-sm text-gray-700">Repite la nueva
-                <input required type="password" autoComplete="new-password" value={clave.repetir} onChange={e => setClave({ ...clave, repetir: e.target.value })} className={campo} />
-              </label>
-              {mensajeClave && <p className="text-sm text-gray-700">{mensajeClave}</p>}
-              <button type="submit" disabled={guardando} className="w-full rounded-lg bg-indigo-600 py-3 text-white disabled:opacity-60">
-                {guardando ? 'Guardando...' : 'Guardar contraseña'}
-              </button>
-            </form>
-          )}
+          <CambiarClave />
         </section>
       </main>
     </div>

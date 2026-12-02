@@ -75,6 +75,8 @@ export default function CenterGrupos() {
   if (loading) return <div className="min-h-screen bg-gray-50 flex items-center justify-center"><p>Cargando grupos...</p></div>
   if (!center) return <div className="min-h-screen bg-gray-50 flex items-center justify-center"><p>{error || 'Centro no encontrado'}</p></div>
 
+  const quien = datos?.rol_nombre.toLowerCase() ?? 'staff'
+
   const tarjeta = (estudiante: EstudianteGrupo) => (
     <li key={estudiante.inscripcion} className="py-2 space-y-1">
       <p className="text-sm font-medium text-gray-900">{estudiante.nombre}</p>
@@ -84,13 +86,13 @@ export default function CenterGrupos() {
       </p>
       {esAdmin && datos && (
         <select
-          aria-label={`Staff de ${estudiante.nombre}`}
+          aria-label={`${datos.rol_nombre} de ${estudiante.nombre}`}
           value={estudiante.staff && datos.grupos.some(g => g.staff === estudiante.staff) ? String(estudiante.staff) : ''}
           disabled={saving}
           onChange={e => void mover(estudiante, e.target.value)}
           className="w-full rounded-md border border-gray-300 px-2 py-1 text-xs"
         >
-          <option value="">Sin staff</option>
+          <option value="">Sin {quien}</option>
           {datos.grupos.map(g => <option key={g.staff} value={String(g.staff)}>{g.nombre}</option>)}
         </select>
       )}
@@ -103,8 +105,8 @@ export default function CenterGrupos() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex items-center space-x-4">
           <button type="button" onClick={() => router.push(`/center/${slug}/dashboard`)} className="text-gray-500 hover:text-gray-700">← Volver</button>
           <div>
-            <h1 className="text-3xl font-bold text-gray-900">Grupos de staff</h1>
-            <p className="text-gray-600">{center.name} · a quién acompaña cada staff en la edición</p>
+            <h1 className="text-3xl font-bold text-gray-900">Grupos</h1>
+            <p className="text-gray-600">{center.name} · a quién acompaña cada staff (Básico y Avanzado) o senior (Programa de Liderazgo)</p>
           </div>
         </div>
       </header>
@@ -120,7 +122,7 @@ export default function CenterGrupos() {
           </label>
           {esAdmin && datos && datos.sin_asignar.length > 0 && datos.grupos.length > 0 && (
             <button type="button" disabled={saving} onClick={repartir} className="bg-indigo-600 text-white px-4 py-2 rounded-md hover:bg-indigo-700 disabled:opacity-60">
-              Repartir {datos.sin_asignar.length} sin staff
+              Repartir {datos.sin_asignar.length} sin {quien}
             </button>
           )}
         </div>
@@ -131,14 +133,15 @@ export default function CenterGrupos() {
           <>
             {datos.grupos.length === 0 && (
               <p className="rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-800">
-                El centro no tiene staff activo. Por ahora los miembros con rol Staff se crean desde el admin de Django.
+                El centro no tiene {quien} activo para esta edición ({datos.nivel === 'PL' ? 'el Programa de Liderazgo lo acompaña un senior' : 'al Básico y al Avanzado los acompaña un staff'}).
+                {esAdmin && <> Créalo en <button type="button" onClick={() => router.push(`/center/${slug}/equipo`)} className="font-medium underline">Equipo del centro</button>.</>}
               </p>
             )}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <section className="bg-white rounded-lg shadow p-4 border-t-4 border-gray-300">
-                <h2 className="font-semibold text-gray-900">Sin staff <span className="text-gray-500 font-normal">({datos.sin_asignar.length})</span></h2>
+                <h2 className="font-semibold text-gray-900">Sin {quien} <span className="text-gray-500 font-normal">({datos.sin_asignar.length})</span></h2>
                 {datos.sin_asignar.length === 0
-                  ? <p className="mt-2 text-sm text-green-700">Todos tienen staff.</p>
+                  ? <p className="mt-2 text-sm text-green-700">Todos tienen {quien}.</p>
                   : <ul className="mt-2 divide-y">{datos.sin_asignar.map(tarjeta)}</ul>}
               </section>
               {datos.grupos.map(grupo => (
