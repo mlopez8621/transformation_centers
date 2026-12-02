@@ -20,6 +20,7 @@ export default function CenterGrupos() {
   const slug = params.slug as string
   const sesion = useSesionRequerida({ slug })
   const esAdmin = Boolean(sesion && (sesion.usuario.es_superadmin || auth.tieneRol(sesion, slug, ['ADMIN_CENTRO'])))
+  const esDirector = Boolean(sesion && auth.tieneRol(sesion, slug, ['DIRECTOR']))
 
   const [center, setCenter] = useState<Tenant | null>(null)
   const [ediciones, setEdiciones] = useState<Course[]>([])
@@ -37,12 +38,13 @@ export default function CenterGrupos() {
       if (!centerData) throw new Error('Centro no encontrado')
       setCenter(centerData)
       setEdiciones(cursos)
-      setEdicion(edicionPorDefecto(cursos))
+      const dirigidas = cursos.filter(c => esDirector && c.director === sesion.usuario.id)
+      setEdicion(edicionPorDefecto(dirigidas.length > 0 ? dirigidas : cursos))
     }
     cargar()
       .catch(err => setError(err instanceof Error ? err.message : 'Error al cargar los datos'))
       .finally(() => setLoading(false))
-  }, [slug, sesion])
+  }, [slug, sesion, esDirector])
 
   useEffect(() => {
     if (!edicion) return
@@ -76,6 +78,8 @@ export default function CenterGrupos() {
   if (!center) return <div className="min-h-screen bg-gray-50 flex items-center justify-center"><p>{error || 'Centro no encontrado'}</p></div>
 
   const quien = datos?.rol_nombre.toLowerCase() ?? 'staff'
+  const seleccionada = ediciones.find(e => String(e.id) === edicion)
+  const puedeGestionar = esAdmin || Boolean(esDirector && seleccionada && seleccionada.director === sesion?.usuario.id)
 
   const tarjeta = (estudiante: EstudianteGrupo) => (
     <li key={estudiante.inscripcion} className="py-2 space-y-1">
@@ -84,7 +88,7 @@ export default function CenterGrupos() {
         {estudiante.dias_cerrados > 0 && `faltó ${estudiante.dias_faltados}/${estudiante.dias_cerrados} · `}
         {estudiante.notas} notas{estudiante.faltas > 0 && ` · ${estudiante.faltas} faltas`}
       </p>
-      {esAdmin && datos && (
+      {puedeGestionar && datos && (
         <select
           aria-label={`${datos.rol_nombre} de ${estudiante.nombre}`}
           value={estudiante.staff && datos.grupos.some(g => g.staff === estudiante.staff) ? String(estudiante.staff) : ''}
@@ -120,7 +124,8 @@ export default function CenterGrupos() {
               {ediciones.map(e => <option key={e.id} value={String(e.id)}>{e.name}</option>)}
             </select>
           </label>
-          {esAdmin && datos && datos.sin_asignar.length > 0 && datos.grupos.length > 0 && (
+          {seleccionada && <span className="text-gray-600">Director: {seleccionada.director_nombre || 'sin asignar'}</span>}
+          {puedeGestionar && datos && datos.sin_asignar.length > 0 && datos.grupos.length > 0 && (
             <button type="button" disabled={saving} onClick={repartir} className="bg-indigo-600 text-white px-4 py-2 rounded-md hover:bg-indigo-700 disabled:opacity-60">
               Repartir {datos.sin_asignar.length} sin {quien}
             </button>

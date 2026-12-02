@@ -4,7 +4,7 @@ from django.db.models import Max, Q
 
 from tenants.models import Membresia
 
-from .grupos import NO_CUENTAN, nombre_de
+from .grupos import NO_CUENTAN, dirige, nombre_de
 from .models import Conversacion, Enrollment, LecturaConversacion, Mensaje
 
 Rol = Membresia.Rol
@@ -43,7 +43,10 @@ def participa(user, conversacion):
 
 
 def puede_leer(user, conversacion):
-    return participa(user, conversacion) or user.es_superadmin or user.tiene_rol(conversacion.tenant, Rol.ADMIN_CENTRO)
+    """Los participantes, el administrador del centro y el director de la edición."""
+    if participa(user, conversacion) or user.es_superadmin or user.tiene_rol(conversacion.tenant, Rol.ADMIN_CENTRO):
+        return True
+    return conversacion.course is not None and dirige(user, conversacion.course)
 
 
 def titulo_para(user, conversacion):

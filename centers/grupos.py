@@ -7,7 +7,7 @@ from django.db.models import Count, Q
 from tenants.models import Membresia
 
 from .asistencia import asistencia_de
-from .models import Enrollment, NotaObservador, Program
+from .models import Course, Enrollment, NotaObservador, Program
 
 NO_CUENTAN = ('rejected', 'dropped')
 
@@ -27,6 +27,17 @@ def rol_que_acompana(edicion):
 def staff_de_edicion(edicion):
     """Quienes pueden acompañar a un grupo en la edición, según su nivel."""
     return staff_del_centro(edicion.tenant, (rol_que_acompana(edicion),))
+
+
+def ediciones_que_dirige(user, tenant):
+    """Las ediciones del centro de las que el usuario es director, mientras tenga el rol activo."""
+    if not user.tiene_rol(tenant, Membresia.Rol.DIRECTOR):
+        return Course.objects.none()
+    return Course.objects.filter(tenant=tenant, director=user)
+
+
+def dirige(user, edicion):
+    return edicion.director_id == user.id and user.tiene_rol(edicion.tenant, Membresia.Rol.DIRECTOR)
 
 
 def nombre_de(user):

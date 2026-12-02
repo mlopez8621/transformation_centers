@@ -10,7 +10,7 @@ from .equipo import la_gestiona_el_centro, poner_roles
 from .estudiante import clave_nueva, generar_clave
 from .grupos import NO_CUENTAN, nombre_de, staff_de_edicion, staff_del_centro
 from .models import (
-    AspectoRueda, Asistencia, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, EquipoPL,
+    AspectoRueda, Asistencia, Program, Course, DiaEdicion, Enrollment, Entrenador, EntrenadorEdicion, EquipoPL,
     Fundacion, Legado, LlamadaInvitacion, LlamadaSeguimiento, NotaObservador, Pago, Persona, PiezasAvanzado,
     PuntajeAspecto, RecaudoLegado, Schedule,
 )
@@ -167,15 +167,15 @@ class EntrenadorSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'tenant', 'created_at', 'updated_at']
 
 
-class DirectorEdicionSerializer(serializers.ModelSerializer):
-    """Un periodo de dirección de una edición."""
+class EntrenadorEdicionSerializer(serializers.ModelSerializer):
+    """Un periodo en que un entrenador lleva la sala de una edición."""
 
     entrenador_nombre = serializers.CharField(source='entrenador.nombre', read_only=True)
     entrenador_telefono = serializers.CharField(source='entrenador.telefono', read_only=True)
     asignado_por = serializers.SerializerMethodField()
 
     class Meta:
-        model = DirectorEdicion
+        model = EntrenadorEdicion
         fields = ['id', 'entrenador', 'entrenador_nombre', 'entrenador_telefono', 'desde', 'hasta', 'asignado_por']
         read_only_fields = fields
 
@@ -183,7 +183,7 @@ class DirectorEdicionSerializer(serializers.ModelSerializer):
         return obj.asignado_por.email if obj.asignado_por else None
 
 
-class AsignarDirectorSerializer(serializers.Serializer):
+class AsignarEntrenadorSerializer(serializers.Serializer):
     entrenador = serializers.PrimaryKeyRelatedField(queryset=Entrenador.objects.all())
 
     def validate_entrenador(self, entrenador):
@@ -197,23 +197,40 @@ class CourseSerializer(serializers.ModelSerializer):
     """Serializer para el modelo Course."""
 
     nivel = serializers.CharField(source='program.nivel', read_only=True)
-    director = serializers.SerializerMethodField()
+    entrenador = serializers.SerializerMethodField()
+    director = serializers.PrimaryKeyRelatedField(
+        queryset=get_user_model().objects.all(), required=False, allow_null=True,
+    )
+    director_nombre = serializers.SerializerMethodField()
 
     class Meta:
         model = Course
         fields = [
             'id', 'name', 'program', 'nivel', 'tenant', 'start_date', 'end_date',
-            'max_students', 'current_students', 'valor', 'status', 'instructor', 'director',
-            'created_at', 'updated_at',
+            'max_students', 'current_students', 'valor', 'status', 'instructor', 'entrenador',
+            'director', 'director_nombre', 'created_at', 'updated_at',
         ]
         read_only_fields = ['id', 'tenant', 'current_students', 'created_at', 'updated_at']
 
     def validate_program(self, program):
         return validar_mismo_centro(self, program, 'El programa no pertenece a este centro.')
 
-    def get_director(self, obj):
-        vigente = next((d for d in obj.directores.all() if d.hasta is None), None)
-        return DirectorEdicionSerializer(vigente).data if vigente else None
+    def validate_director(self, director):
+        centro = self.context.get('centro')
+        if director is None or centro is None:
+            return director
+        if self.instance is not None and director.pk == self.instance.director_id:
+            return director
+        if not staff_del_centro(centro, (Membresia.Rol.DIRECTOR,)).filter(pk=director.pk).exists():
+            raise serializers.ValidationError('La persona no es director activo de este centro.')
+        return director
+
+    def get_entrenador(self, obj):
+        vigente = next((p for p in obj.entrenadores.all() if p.hasta is None), None)
+        return EntrenadorEdicionSerializer(vigente).data if vigente else None
+
+    def get_director_nombre(self, obj):
+        return nombre_de(obj.director) if obj.director else None
 
 
 class EnrollmentSerializer(serializers.ModelSerializer):

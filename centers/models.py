@@ -123,6 +123,10 @@ class Course(TenantAwareModel):
         related_name='taught_courses',
         verbose_name='Instructor'
     )
+    director = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='ediciones_dirigidas',
+        verbose_name='Director',
+    )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name='Fecha de Creación')
     updated_at = models.DateTimeField(auto_now=True, verbose_name='Fecha de Actualización')
     
@@ -269,12 +273,12 @@ class Entrenador(TenantAwareModel):
         return self.nombre
 
 
-class DirectorEdicion(TenantAwareModel):
-    """Periodo en que un entrenador dirige una edición. El vigente es el que no tiene `hasta`."""
+class EntrenadorEdicion(TenantAwareModel):
+    """Periodo en que un entrenador lleva la sala de una edición. El vigente es el que no tiene `hasta`."""
 
-    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='directores', verbose_name='Edición')
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='entrenadores', verbose_name='Edición')
     entrenador = models.ForeignKey(
-        Entrenador, on_delete=models.PROTECT, related_name='direcciones', verbose_name='Entrenador',
+        Entrenador, on_delete=models.PROTECT, related_name='ediciones', verbose_name='Entrenador',
     )
     desde = models.DateTimeField(default=timezone.now, verbose_name='Desde')
     hasta = models.DateTimeField(null=True, blank=True, verbose_name='Hasta')
@@ -283,14 +287,14 @@ class DirectorEdicion(TenantAwareModel):
     )
 
     class Meta:
-        verbose_name = 'Director de edición'
-        verbose_name_plural = 'Directores de edición'
+        verbose_name = 'Entrenador de la edición'
+        verbose_name_plural = 'Entrenadores de las ediciones'
         ordering = ['-desde']
         constraints = [
             models.UniqueConstraint(
                 fields=['course'],
                 condition=models.Q(hasta__isnull=True),
-                name='un_director_vigente_por_edicion',
+                name='un_entrenador_vigente_por_edicion',
             ),
         ]
 
@@ -299,7 +303,7 @@ class DirectorEdicion(TenantAwareModel):
 
     @classmethod
     def asignar(cls, course, entrenador, user=None):
-        """Cierra al director vigente (si lo hay) y deja a `entrenador` como el nuevo."""
+        """Cierra al entrenador vigente (si lo hay) y deja a `entrenador` como el nuevo."""
         with transaction.atomic():
             vigente = cls.objects.select_for_update().filter(course=course, hasta__isnull=True).first()
             if vigente and vigente.entrenador_id == entrenador.id:
@@ -314,7 +318,7 @@ class DirectorEdicion(TenantAwareModel):
 
     @classmethod
     def quitar(cls, course):
-        """Deja la edición sin director, conservando el historial."""
+        """Deja la edición sin entrenador, conservando el historial."""
         return cls.objects.filter(course=course, hasta__isnull=True).update(hasta=timezone.now())
 
 

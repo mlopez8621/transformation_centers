@@ -2,7 +2,7 @@
 
 import { useEffect, useState, FormEvent } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { api, Course, Entrenador, NIVELES, PeriodoDirector, Program, Tenant } from '@/lib/api'
+import { api, Course, Entrenador, Miembro, NIVELES, PeriodoEntrenador, Program, Tenant } from '@/lib/api'
 import { auth } from '@/lib/auth'
 import { fechaHora, pesos } from '@/lib/formato'
 import { useSesionRequerida } from '@/lib/useSesion'
@@ -21,7 +21,8 @@ export default function CenterCourses() {
   const [programs, setPrograms] = useState<Program[]>([])
   const [courses, setCourses] = useState<Course[]>([])
   const [entrenadores, setEntrenadores] = useState<Entrenador[]>([])
-  const [historiales, setHistoriales] = useState<Record<string, PeriodoDirector[]>>({})
+  const [directores, setDirectores] = useState<Miembro[]>([])
+  const [historiales, setHistoriales] = useState<Record<string, PeriodoEntrenador[]>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
@@ -41,12 +42,16 @@ export default function CenterCourses() {
     setPrograms(programsData)
     setCourses(coursesData)
     setEntrenadores(entrenadoresData)
+    if (puedeGestionar) {
+      const miembros = await api.getMiembros(slug)
+      setDirectores(miembros.filter(m => m.roles.includes('DIRECTOR')))
+    }
     return centerData
   }
 
   const cargarHistorial = async (curso: Course) => {
     setHistoriales(actual => ({ ...actual, [curso.id]: [] }))
-    const historial = await api.getHistorialDirectores(slug, curso.id)
+    const historial = await api.getHistorialEntrenadores(slug, curso.id)
     setHistoriales(actual => ({ ...actual, [curso.id]: historial }))
   }
 
@@ -73,13 +78,23 @@ export default function CenterCourses() {
     }
   }
 
-  const cambiarDirector = async (curso: Course, entrenador: string) => {
+  const cambiarEntrenador = async (curso: Course, entrenador: string) => {
     setError(null)
     try {
-      if (entrenador) await api.asignarDirector(slug, curso.id, entrenador)
-      else await api.quitarDirector(slug, curso.id)
+      if (entrenador) await api.asignarEntrenador(slug, curso.id, entrenador)
+      else await api.quitarEntrenador(slug, curso.id)
       await load()
       if (historiales[curso.id]) await cargarHistorial(curso)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo cambiar el entrenador')
+    }
+  }
+
+  const cambiarDirector = async (curso: Course, director: string) => {
+    setError(null)
+    try {
+      await api.updateCourse(slug, curso.id, { director: director ? Number(director) : null })
+      await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo cambiar el director')
     }
@@ -90,7 +105,7 @@ export default function CenterCourses() {
     load()
       .catch(err => setError(err instanceof Error ? err.message : 'Error al cargar los datos'))
       .finally(() => setLoading(false))
-  }, [slug, sesion])
+  }, [slug, sesion, puedeGestionar])
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
@@ -202,25 +217,48 @@ export default function CenterCourses() {
                   {puedeGestionar && <button type="button" onClick={() => void cambiarValor(course)} className="ml-2 text-xs text-blue-600 hover:underline">cambiar</button>}
                 </p>
                 <div className="mt-4 border-t pt-4">
-                  <p className="text-sm font-medium text-gray-700">Director</p>
+                  <p className="text-sm font-medium text-gray-700">Director <span className="font-normal text-gray-500">(del equipo del centro: gestiona los grupos de la edición)</span></p>
                   {puedeGestionar ? (
                     <select
-                      value={course.director ? String(course.director.entrenador) : ''}
+                      value={course.director ? String(course.director) : ''}
                       onChange={e => void cambiarDirector(course, e.target.value)}
                       className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
                     >
                       <option value="">Sin director</option>
-                      {course.director && !entrenadores.some(e => String(e.id) === String(course.director?.entrenador)) && (
-                        <option value={String(course.director.entrenador)}>{course.director.entrenador_nombre} (inactivo)</option>
+                      {course.director && !directores.some(d => d.id === course.director) && (
+                        <option value={String(course.director)}>{course.director_nombre} (sin rol activo)</option>
+                      )}
+                      {directores.map(d => <option key={d.id} value={String(d.id)}>{[d.first_name, d.last_name].filter(Boolean).join(' ') || d.email}</option>)}
+                    </select>
+                  ) : (
+                    <p className="text-gray-600 text-sm">{course.director_nombre || 'Sin director'}</p>
+                  )}
+                  {puedeGestionar && directores.length === 0 && (
+                    <p className="text-xs text-gray-500 mt-1">
+                      No hay directores. <button type="button" className="text-blue-600 underline" onClick={() => router.push(`/center/${slug}/equipo`)}>Créalo en Equipo del centro</button>
+                    </p>
+                  )}
+                </div>
+                <div className="mt-4 border-t pt-4">
+                  <p className="text-sm font-medium text-gray-700">Entrenador</p>
+                  {puedeGestionar ? (
+                    <select
+                      value={course.entrenador ? String(course.entrenador.entrenador) : ''}
+                      onChange={e => void cambiarEntrenador(course, e.target.value)}
+                      className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                    >
+                      <option value="">Sin entrenador</option>
+                      {course.entrenador && !entrenadores.some(e => String(e.id) === String(course.entrenador?.entrenador)) && (
+                        <option value={String(course.entrenador.entrenador)}>{course.entrenador.entrenador_nombre} (inactivo)</option>
                       )}
                       {entrenadores.map(e => <option key={e.id} value={String(e.id)}>{e.nombre} · {e.telefono}</option>)}
                     </select>
                   ) : (
                     <p className="text-gray-600 text-sm">
-                      {course.director ? `${course.director.entrenador_nombre} · ${course.director.entrenador_telefono}` : 'Sin director'}
+                      {course.entrenador ? `${course.entrenador.entrenador_nombre} · ${course.entrenador.entrenador_telefono}` : 'Sin entrenador'}
                     </p>
                   )}
-                  {course.director && <p className="text-xs text-gray-400 mt-1">Desde {fechaHora(course.director.desde)}</p>}
+                  {course.entrenador && <p className="text-xs text-gray-400 mt-1">Desde {fechaHora(course.entrenador.desde)}</p>}
                   {puedeGestionar && entrenadores.length === 0 && (
                     <p className="text-xs text-gray-500 mt-1">
                       No hay entrenadores activos. <button type="button" className="text-blue-600 underline" onClick={() => router.push(`/center/${slug}/entrenadores`)}>Ir al directorio</button>
@@ -231,7 +269,7 @@ export default function CenterCourses() {
                   </button>
                   {historiales[course.id] && (
                     historiales[course.id].length === 0 ? (
-                      <p className="text-xs text-gray-500 mt-1">Sin directores registrados.</p>
+                      <p className="text-xs text-gray-500 mt-1">Sin entrenadores registrados.</p>
                     ) : (
                       <ul className="mt-2 space-y-1 text-xs text-gray-600">
                         {historiales[course.id].map(periodo => (
