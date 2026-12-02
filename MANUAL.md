@@ -58,8 +58,8 @@ El centro ofrece tres procesos, en este orden:
 | Prospecto | Persona que no siguió al siguiente entrenamiento y se puede invitar. |
 | Staff | Quien acompaña a un grupo de estudiantes del Básico o del Avanzado. |
 | Senior | Quien acompaña a un grupo de estudiantes del Programa de Liderazgo. Es un rol aparte; una persona puede ser staff y senior. |
-| Entrenador | Quien dirige la sala. Está en un directorio y **no entra** a la aplicación. |
-| Director | El entrenador asignado a una edición. |
+| Entrenador | Quien dirige la sala. Está en un directorio y **no entra** a la aplicación. Cada edición tiene su entrenador. |
+| Director | Persona del área administrativa del centro asignada a una edición. Tiene usuario: hace el trabajo de oficina y gestiona los grupos y el seguimiento de las ediciones que dirige. No es el entrenador. |
 | Ángel | Quien invitó al estudiante: nombre y celular. |
 | Carta de logros | Las declaraciones del estudiante, una por aspecto de la rueda. |
 | Cometa | El gráfico de los puntajes de la rueda de la vida. |
@@ -167,7 +167,7 @@ El usuario se identifica por **correo**, escrito tal como está guardado:
 .\venv\Scripts\python manage.py changepassword MICHELINI19A@gmail.com
 ```
 
-Pide la clave nueva dos veces (no se ve al escribir). Para un estudiante también se puede generar una clave nueva desde su ficha (ver [sección 9](#acceso-a-su-pantalla-clave-del-estudiante)); para oficina, staff y senior, desde *Equipo del centro* (ver [sección 7](#equipo-del-centro-equipo)).
+Pide la clave nueva dos veces (no se ve al escribir). Para un estudiante también se puede generar una clave nueva desde su ficha (ver [sección 9](#acceso-a-su-pantalla-clave-del-estudiante)); para oficina, director, staff y senior, desde *Equipo del centro* (ver [sección 7](#equipo-del-centro-equipo)).
 
 ---
 
@@ -180,6 +180,7 @@ Solo estos perfiles tienen usuario y clave. Un mismo usuario puede tener roles d
 | Administrador del sistema | superadmin | `/admin/dashboard` |
 | Administrador del centro | `ADMIN_CENTRO` | `/center/{centro}/dashboard` |
 | Oficina | `REGISTRO` | `/center/{centro}/dashboard` |
+| Director | `DIRECTOR` | `/center/{centro}/dashboard` |
 | Staff (Básico y Avanzado) | `STAFF` | `/center/{centro}/mi-grupo` |
 | Senior (Programa de Liderazgo) | `SENIOR` | `/center/{centro}/mi-grupo` |
 | Estudiante | `ESTUDIANTE` | `/estudiante/{centro}` |
@@ -192,29 +193,31 @@ El entrenador **no** tiene usuario: solo está en el directorio.
 
 El senior tiene los mismos permisos que el staff (columna *Staff*); la diferencia es el nivel de las ediciones que acompaña.
 
-| Área | Admin centro | Oficina | Staff | Estudiante |
-| --- | --- | --- | --- | --- |
-| Configuración del centro | ✔ | — | — | — |
-| Equipo del centro (oficina, staff, senior) | ✔ | — | — | — |
-| Programas y ediciones | ✔ | 👁 | 👁 | — |
-| Directorio de entrenadores y directores | ✔ | 👁 | 👁 | — |
-| Personas y ángel | ✔ | ✔ | 👁 | — |
-| Dar acceso a un estudiante | ✔ | ✔ | — | — |
-| Inscripciones y pagos | ✔ | ✔ | 👁 | Solo los suyos |
-| Prospectos y llamadas de invitación | ✔ | ✔ | 👁 | — |
-| Llegada del día (marcar) | ✔ | ✔ | ✔ | — |
-| Generar los días de una edición | ✔ | — | — | — |
-| Alertas de deserción | ✔ | ✔ | ✔ | — |
-| Grupos de staff (asignar, repartir) | ✔ | 👁 | 👁 | — |
-| Mi grupo | Ve todos los grupos | — | Solo su grupo | — |
-| Notas del observador | ✔ todas | — | ✔ su grupo | — (nunca las ve) |
-| Llamadas de seguimiento | ✔ todas | — | ✔ su grupo | 👁 las suyas |
-| Mensajes | 👁 todas · escribe donde participa | — | ✔ su grupo | ✔ las suyas |
-| Aspectos de la rueda | ✔ | 👁 | 👁 | 👁 |
-| Rueda de la vida de una persona | ✔ cualquiera | — | ✔ su grupo | ✔ la suya |
-| Piezas del Avanzado | ✔ | — | ✔ su grupo | 👁 las suyas |
-| Fundaciones, equipos y legados del PL | ✔ | 👁 | 👁 | — |
-| Recaudos de legados | ✔ | ✔ | 👁 | — |
+En la columna *Director*, "sus ediciones" son las que el administrador le asignó en *Cursos*; en las demás solo consulta lo que consulta la oficina.
+
+| Área | Admin centro | Oficina | Director | Staff | Estudiante |
+| --- | --- | --- | --- | --- | --- |
+| Configuración del centro | ✔ | — | — | — | — |
+| Equipo del centro (oficina, director, staff, senior) | ✔ | — | — | — | — |
+| Programas y ediciones (incluye asignar entrenador y director) | ✔ | 👁 | 👁 | 👁 | — |
+| Directorio de entrenadores | ✔ | 👁 | 👁 | 👁 | — |
+| Personas y ángel | ✔ | ✔ | ✔ | 👁 | — |
+| Dar acceso a un estudiante | ✔ | ✔ | ✔ | — | — |
+| Inscripciones y pagos | ✔ | ✔ | ✔ | 👁 | Solo los suyos |
+| Prospectos y llamadas de invitación | ✔ | ✔ | ✔ | 👁 | — |
+| Llegada del día (marcar) | ✔ | ✔ | ✔ | ✔ | — |
+| Generar los días de una edición | ✔ | — | — | — | — |
+| Alertas de deserción | ✔ | ✔ | ✔ | ✔ | — |
+| Grupos de staff (asignar, repartir) | ✔ | 👁 | ✔ sus ediciones · 👁 las demás | 👁 | — |
+| Mi grupo | Ve todos los grupos | — | — | Solo su grupo | — |
+| Notas del observador | ✔ todas | — | ✔ sus ediciones | ✔ su grupo | — (nunca las ve) |
+| Llamadas de seguimiento | ✔ todas | — | ✔ sus ediciones | ✔ su grupo | 👁 las suyas |
+| Mensajes | 👁 todas · escribe donde participa | — | 👁 sus ediciones · escribe donde participa | ✔ su grupo | ✔ las suyas |
+| Aspectos de la rueda | ✔ | 👁 | 👁 | 👁 | 👁 |
+| Rueda de la vida de una persona | ✔ cualquiera | — | ✔ sus ediciones | ✔ su grupo | ✔ la suya |
+| Piezas del Avanzado | ✔ | — | ✔ sus ediciones | ✔ su grupo | 👁 las suyas |
+| Fundaciones, equipos y legados del PL | ✔ | 👁 | 👁 | 👁 | — |
+| Recaudos de legados | ✔ | ✔ | ✔ | 👁 | — |
 
 El superadmin puede entrar a cualquier centro con todos los permisos del administrador.
 
@@ -265,11 +268,12 @@ El **dashboard** del centro muestra los conteos de programas, ediciones y estudi
 
 ### Equipo del centro (`/equipo`)
 
-**Dashboard → Equipo del centro** (solo administrador del centro). Aquí se crean los usuarios de **oficina**, **staff** y **senior**.
+**Dashboard → Equipo del centro** (solo administrador del centro). Aquí se crean los usuarios de **oficina**, **director**, **staff** y **senior**.
 
 | Rol | Qué hace |
 | --- | --- |
 | Oficina | Personas, inscripciones, pagos, prospectos y llegada |
+| Director | Lo mismo que oficina en todo el centro y, en las ediciones que dirige, asigna y reparte los grupos y ve notas, llamadas, mensajes, rueda y piezas |
 | Staff | Acompaña grupos del **Básico** y del **Avanzado** |
 | Senior | Acompaña grupos del **Programa de Liderazgo** |
 
@@ -308,9 +312,12 @@ Cada programa tiene nombre, descripción, tipo, duración, dificultad (1 a 5), p
 
 Nombre, teléfono, correo y notas de cada entrenador. Se crea, edita y desactiva. El entrenador no entra a la aplicación.
 
-### Director de cada edición
+### Entrenador y director de cada edición
 
-En la tarjeta de cada curso, el selector **Director** asigna un entrenador del directorio. Se puede cambiar en cualquier momento, incluso con la edición en curso. El **historial** guarda quién fue director y desde qué fecha; el dato anterior no se pierde.
+Cada edición tiene dos responsables distintos. Ambos los asigna el administrador en la tarjeta de cada curso.
+
+- **Entrenador:** el selector *Entrenador* asigna uno del directorio. Se puede cambiar en cualquier momento, incluso con la edición en curso. El **historial** guarda quién fue entrenador y desde qué fecha; el dato anterior no se pierde.
+- **Director:** el selector *Director* muestra a quienes tienen el rol de director en *Equipo del centro*. Hay uno por edición y una misma persona puede dirigir varias. Si el director pierde el rol, deja de gestionar la edición aunque siga asignado (aparece como *sin rol activo*).
 
 ---
 
@@ -343,7 +350,7 @@ Datos de contacto (nombre, correo, celular), documento, notas y su **ángel**: n
    - genera una **clave aleatoria** y cierra cualquier sesión que tuviera abierta.
 4. La clave se muestra **una sola vez**: entrégasela en ese momento. Si se pierde, se repite el proceso y sale una clave nueva.
 
-Por seguridad, no se puede dar acceso de estudiante a quien ya es superadmin, personal técnico o tiene otro rol en el centro (administrador, oficina, staff).
+Por seguridad, no se puede dar acceso de estudiante a quien ya es superadmin, personal técnico o tiene otro rol en el centro (administrador, oficina, director, staff, senior).
 
 ---
 
@@ -433,7 +440,7 @@ Cada alerta muestra días asistidos de días totales, los días que faltó, el �
 
 ## 14. Grupos de staff y senior
 
-**Dashboard → Grupos** (`/grupos`). Lo ajusta el administrador; oficina, staff y senior lo consultan.
+**Dashboard → Grupos** (`/grupos`). Lo ajustan el administrador y el director de la edición; oficina, staff, senior y los demás directores lo consultan. Al director se le abre primero una edición que dirige.
 
 Cada nivel tiene su acompañante: en las ediciones del **Básico** y del **Avanzado** aparecen solo los **staff**; en las del **Programa de Liderazgo**, solo los **senior**. La aplicación no deja asignar un staff a una edición del PL ni un senior a una del Básico o el Avanzado.
 
@@ -474,13 +481,13 @@ Cada nota queda con fecha, hora y autor, y no se borra al cambiar de día. Solo 
 
 ## 16. Llamadas de seguimiento
 
-**Llamadas** (`/llamadas`). Staff y administrador.
+**Llamadas** (`/llamadas`). Staff, director y administrador.
 
 Entre un entrenamiento y el siguiente se hacen unas **dos llamadas por semana**. **La llamada la hace el estudiante**; el staff la espera a esa hora.
 
 ### Calendario semanal
 
-Muestra la semana con las llamadas de cada día: hora, estudiante, celular y estado. Se navega semana a semana. El staff ve las de su grupo; el administrador, todas (y puede filtrar por staff).
+Muestra la semana con las llamadas de cada día: hora, estudiante, celular y estado. Se navega semana a semana. El staff ve las de su grupo; el director, las de sus ediciones; el administrador, todas. Director y administrador pueden filtrar por staff y agendar a cualquier estudiante de las ediciones que gestionan.
 
 ### Agendar
 
@@ -505,7 +512,7 @@ Solo se eliminan llamadas programadas, por quien las creó o el administrador. E
 
 ## 17. Mensajes
 
-Reemplaza el WhatsApp del grupo. Staff y administrador en `/center/{centro}/mensajes`; el estudiante en `/estudiante/{centro}/mensajes`.
+Reemplaza el WhatsApp del grupo. Staff, director y administrador en `/center/{centro}/mensajes`; el estudiante en `/estudiante/{centro}/mensajes`.
 
 ### Tipos de conversación
 
@@ -520,7 +527,7 @@ Las conversaciones se crean solas según la asignación de grupos.
 2. Escribe y envía. Máximo 4000 caracteres.
 3. Los mensajes nuevos aparecen solos cada **8 segundos**. Al abrir la conversación se marcan como leídos.
 
-Solo escriben los participantes. El administrador puede **leer todas** las conversaciones del centro (opción *ver todas*), pero solo escribe donde participa.
+Solo escriben los participantes. El administrador puede **leer todas** las conversaciones del centro (opción *Revisar todas las del centro*), y el director las de sus ediciones (opción *Revisar las de las ediciones que dirijo*, marcada por defecto si no acompaña un grupo). Ninguno de los dos escribe salvo donde participa.
 
 ---
 
@@ -622,7 +629,7 @@ Conviene usar una ventana normal y otra de incógnito para tener dos perfiles a 
 
 ### A. Del Básico a la sala
 
-1. **Admin centro:** crea el programa *Básico* (nivel Básico) y la edición *Básico 6*. Asigna un director.
+1. **Admin centro:** crea el programa *Básico* (nivel Básico) y la edición *Básico 6*. Asigna su entrenador y su director.
 2. **Oficina:** crea la persona con su ángel. Inscríbela en Básico 6. Registra un abono parcial → queda *Acuerdo de pago*.
 3. **Admin centro:** en *Llegada del día*, genera los días de la edición.
 4. **Oficina:** el primer día marca *Oficina* y luego *Sala*.
@@ -712,7 +719,7 @@ Toda consulta se filtra por centro y todo registro nuevo se guarda en el centro 
 | `auth/login/`, `auth/logout/`, `auth/me/`, `auth/cambiar-clave/` | Sesión |
 | `register/center/`, `check-slug/` | Registro de centros |
 | `tenants/` | Centros |
-| `programs/`, `courses/` | Programas y ediciones. `courses/{id}/grupos/`, `asignar-staff/`, `repartir-staff/`, director e historial |
+| `programs/`, `courses/` | Programas y ediciones. `courses/{id}/grupos/`, `asignar-staff/`, `repartir-staff/`, `entrenador/` (POST asigna, DELETE quita) y `entrenadores/` (historial). El director se cambia con PATCH `courses/{id}/` y el campo `director` |
 | `entrenadores/` | Directorio de entrenadores |
 | `personas/` | Personas y ángel. `personas/{id}/acceso/` da acceso de estudiante |
 | `enrollments/` | Inscripciones |
@@ -733,7 +740,7 @@ Toda consulta se filtra por centro y todo registro nuevo se guarda en el centro 
 | `equipos-pl/` | Equipos del PL (`?course=`) |
 | `legados/` | Legados (`?equipo=`, `?course=`, `?fundacion=`) |
 | `recaudos-legado/` | Recaudos (`?legado=`) |
-| `miembros/` | Equipo del centro: oficina, staff y senior. `{id}/clave/` genera una contraseña nueva |
+| `miembros/` | Equipo del centro: oficina, director, staff y senior. `{id}/clave/` genera una contraseña nueva |
 
 La raíz http://localhost:8001/api/ devuelve esta lista.
 
@@ -743,7 +750,7 @@ La raíz http://localhost:8001/api/ devuelve esta lista.
 | --- | --- | --- |
 | centers | 0001–0002 | Programas, ediciones, inscripciones, ligados al centro |
 | centers | 0003 | Nivel del programa |
-| centers | 0004 | Directorio de entrenadores y directores |
+| centers | 0004 | Directorio de entrenadores y su asignación a ediciones |
 | centers | 0005 | Personas y ángel |
 | centers | 0006 | Pagos |
 | centers | 0007 | Llamadas de invitación |
@@ -754,8 +761,10 @@ La raíz http://localhost:8001/api/ devuelve esta lista.
 | centers | 0012 | Mensajes |
 | centers | 0013 | Piezas del Avanzado |
 | centers | 0014 | Fundaciones, equipos, legados y recaudos |
+| centers | 0015 | El antiguo "director" de la edición pasa a llamarse entrenador (conserva el historial) y se agrega el director de la edición |
 | tenants | 0001–0005 | Centros, membresías, país |
 | tenants | 0006 | Rol senior |
+| tenants | 0007 | Rol director |
 | users | 0001–0002 | Usuario, token de sesión |
 
 Aplicar en cualquier ambiente nuevo: `.\venv\Scripts\python manage.py migrate`.
@@ -769,7 +778,7 @@ Aplicar en cualquier ambiente nuevo: `.\venv\Scripts\python manage.py migrate`.
 ```
 
 - `--noinput` es obligatorio: sin él, la prueba se queda esperando una confirmación para borrar la base de pruebas.
-- Son **322 pruebas** y tardan unos 8–9 minutos.
+- Son **334 pruebas** y tardan unos 8–9 minutos (más si el frontend está compilando al mismo tiempo).
 - Un solo archivo: `.\venv\Scripts\python manage.py test centers.test_legados --noinput`.
 
 Revisión de tipos del frontend:

@@ -1,16 +1,22 @@
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api').replace(/\/$/, '')
 const SESSION_KEY = 'tc_sesion'
 
-export type Rol = 'ADMIN_CENTRO' | 'REGISTRO' | 'STAFF' | 'SENIOR' | 'ESTUDIANTE'
+export type Rol = 'ADMIN_CENTRO' | 'REGISTRO' | 'DIRECTOR' | 'STAFF' | 'SENIOR' | 'ESTUDIANTE'
 
 /** Acompañan a un grupo: el staff en el Básico y el Avanzado, el senior en el Programa de Liderazgo. */
 export const ROLES_ACOMPANANTE: Rol[] = ['STAFF', 'SENIOR']
 
-export const ROLES_PANEL_CENTRO: Rol[] = ['ADMIN_CENTRO', 'REGISTRO']
+/** Trabajo de oficina: personas, inscripciones, pagos y llegada. El director también lo hace. */
+export const ROLES_OFICINA: Rol[] = ['REGISTRO', 'DIRECTOR']
 
-export const ROLES_LLEGADA: Rol[] = ['ADMIN_CENTRO', 'REGISTRO', ...ROLES_ACOMPANANTE]
+export const ROLES_PANEL_CENTRO: Rol[] = ['ADMIN_CENTRO', ...ROLES_OFICINA]
+
+export const ROLES_LLEGADA: Rol[] = [...ROLES_PANEL_CENTRO, ...ROLES_ACOMPANANTE]
 
 export const ROLES_GRUPO: Rol[] = ['ADMIN_CENTRO', ...ROLES_ACOMPANANTE]
+
+/** Notas, llamadas y mensajes: quienes acompañan un grupo y el director de la edición. */
+export const ROLES_SEGUIMIENTO: Rol[] = [...ROLES_GRUPO, 'DIRECTOR']
 
 export interface Membresia {
   centro_id: string

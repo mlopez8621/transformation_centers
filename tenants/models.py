@@ -118,12 +118,15 @@ class Membresia(models.Model):
         REGISTRO = 'REGISTRO', 'Registro (oficina)'
         STAFF = 'STAFF', 'Staff'
         SENIOR = 'SENIOR', 'Senior'
+        DIRECTOR = 'DIRECTOR', 'Director'
         ESTUDIANTE = 'ESTUDIANTE', 'Estudiante'
 
     # Acompañan a un grupo de estudiantes: el staff en el Básico y el Avanzado, el senior en el PL.
     ACOMPANANTES = (Rol.STAFF, Rol.SENIOR)
+    # Hacen las tareas de oficina en todo el centro. El director, además, gestiona las ediciones que dirige.
+    OFICINA = (Rol.REGISTRO, Rol.DIRECTOR)
     # Los que el administrador del centro da y quita desde «Equipo del centro».
-    ROLES_DEL_EQUIPO = (Rol.REGISTRO, Rol.STAFF, Rol.SENIOR)
+    ROLES_DEL_EQUIPO = (Rol.REGISTRO, Rol.DIRECTOR, Rol.STAFF, Rol.SENIOR)
 
     tenant = models.ForeignKey(
         Tenant,

@@ -4,18 +4,21 @@ from django.db import transaction
 
 from tenants.models import Membresia
 
+from .grupos import ediciones_que_dirige
 from .models import AspectoRueda, DeclaracionAspecto, EvaluacionRueda, PuntajeAspecto
 
 Rol = Membresia.Rol
 
 
 def puede_acompanar(user, persona):
-    """El administrador, o el staff o senior que tiene a la persona en su grupo en alguna edición."""
+    """El administrador; el staff o senior que tiene a la persona en su grupo en alguna edición,
+    o el director de una edición en la que está inscrita."""
     if user.es_superadmin or user.tiene_rol(persona.tenant, Rol.ADMIN_CENTRO):
         return True
-    return user.tiene_rol(persona.tenant, *Membresia.ACOMPANANTES) and persona.user.enrollments.filter(
-        tenant=persona.tenant, staff=user,
-    ).exists()
+    inscripciones = persona.user.enrollments.filter(tenant=persona.tenant)
+    if user.tiene_rol(persona.tenant, *Membresia.ACOMPANANTES) and inscripciones.filter(staff=user).exists():
+        return True
+    return inscripciones.filter(course__in=ediciones_que_dirige(user, persona.tenant)).exists()
 
 
 def es_la_persona(user, persona):

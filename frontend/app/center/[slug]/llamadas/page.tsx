@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation'
 import {
   api, Course, ESTADOS_LLAMADA, EstadoLlamada, EstudianteGrupo, LlamadaSeguimiento, Tenant,
 } from '@/lib/api'
-import { auth, ROLES_GRUPO, ROLES_PANEL_CENTRO } from '@/lib/auth'
+import { auth, ROLES_PANEL_CENTRO, ROLES_SEGUIMIENTO } from '@/lib/auth'
 import { diaCalendario, diaEnBogota, hora, horaMinutos, inicioDeSemana, instanteEnBogota, sumarDias } from '@/lib/formato'
 import { useSesionRequerida } from '@/lib/useSesion'
 
@@ -23,9 +23,10 @@ export default function CenterLlamadas() {
   const params = useParams()
   const router = useRouter()
   const slug = params.slug as string
-  const sesion = useSesionRequerida({ slug, roles: ROLES_GRUPO })
+  const sesion = useSesionRequerida({ slug, roles: ROLES_SEGUIMIENTO })
   const esAdmin = Boolean(sesion && (sesion.usuario.es_superadmin || auth.tieneRol(sesion, slug, ['ADMIN_CENTRO'])))
   const veePanel = Boolean(sesion && (sesion.usuario.es_superadmin || auth.tieneRol(sesion, slug, ROLES_PANEL_CENTRO)))
+  const esDirector = Boolean(sesion && auth.tieneRol(sesion, slug, ['DIRECTOR']))
 
   const [center, setCenter] = useState<Tenant | null>(null)
   const [semana, setSemana] = useState(() => inicioDeSemana(diaEnBogota()))
@@ -52,12 +53,13 @@ export default function CenterLlamadas() {
       if (!centerData) throw new Error('Centro no encontrado')
       setCenter(centerData)
       setEdiciones(cursos)
-      setEdicion(String(cursos[0]?.id ?? ''))
+      const dirigida = cursos.find(c => esDirector && c.director === sesion?.usuario.id)
+      setEdicion(String((dirigida ?? cursos[0])?.id ?? ''))
     }
     cargar()
       .catch(err => setError(err instanceof Error ? err.message : 'Error al cargar los datos'))
       .finally(() => setLoading(false))
-  }, [slug, sesion])
+  }, [slug, sesion, esDirector])
 
   useEffect(() => {
     if (!slug || !sesion) return
@@ -68,14 +70,15 @@ export default function CenterLlamadas() {
     if (!edicion || !sesion) return
     api.getGrupos(slug, edicion)
       .then(datos => {
-        const todos = esAdmin
+        const dirige = esDirector && ediciones.some(e => String(e.id) === edicion && e.director === sesion.usuario.id)
+        const todos = esAdmin || dirige
           ? [...datos.grupos.flatMap(g => g.estudiantes), ...datos.sin_asignar]
           : datos.grupos.find(g => g.staff === sesion.usuario.id)?.estudiantes ?? []
         setEstudiantes(todos.sort((a, b) => a.nombre.localeCompare(b.nombre)))
         setForm(actual => ({ ...actual, inscripcion: String(todos[0]?.inscripcion ?? '') }))
       })
       .catch(err => setError(err instanceof Error ? err.message : 'No se pudieron cargar los estudiantes'))
-  }, [slug, edicion, sesion, esAdmin])
+  }, [slug, edicion, sesion, esAdmin, esDirector, ediciones])
 
   const ejecutar = async (accion: () => Promise<unknown>, exito?: string) => {
     setSaving(true)
@@ -206,7 +209,7 @@ export default function CenterLlamadas() {
           <button type="button" onClick={() => setSemana(inicioDeSemana(hoy))} className="px-3 py-1 rounded-md bg-white shadow hover:bg-gray-50">Esta semana</button>
           <button type="button" onClick={() => setSemana(sumarDias(semana, 7))} className="px-3 py-1 rounded-md bg-white shadow hover:bg-gray-50">Semana siguiente →</button>
           <span className="text-gray-600">{diaCalendario(semana)} – {diaCalendario(sumarDias(semana, 6))}</span>
-          {esAdmin && staffDeLaSemana.length > 0 && (
+          {(esAdmin || esDirector) && staffDeLaSemana.length > 0 && (
             <select value={staff} onChange={e => setStaff(e.target.value)} className="rounded-md border border-gray-300 px-3 py-1">
               <option value="">Todo el staff</option>
               {staffDeLaSemana.map(([id, nombre]) => <option key={id} value={id}>{nombre}</option>)}
@@ -225,7 +228,7 @@ export default function CenterLlamadas() {
                 {delDia.map(llamada => (
                   <article key={llamada.id} className={`rounded-md border p-2 text-xs space-y-1 ${coloresEstado[llamada.estado]}`}>
                     <p className="font-semibold text-gray-900">{hora(llamada.fecha_hora)} · {llamada.estudiante_nombre}</p>
-                    <p className="text-gray-600">{llamada.course_name}{esAdmin && llamada.staff_nombre && ` · ${llamada.staff_nombre}`}</p>
+                    <p className="text-gray-600">{llamada.course_name}{(esAdmin || esDirector) && llamada.staff_nombre && ` · ${llamada.staff_nombre}`}</p>
                     {llamada.celular && <a href={`tel:${llamada.celular}`} className="text-indigo-700 hover:underline">{llamada.celular}</a>}
                     <p className="font-medium">{ESTADOS_LLAMADA[llamada.estado]}{llamada.reprogramada_en && ' · reprogramada'}</p>
                     {llamada.estado === 'PROGRAMADA' && (
