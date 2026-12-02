@@ -8,8 +8,9 @@ from tenants.models import Membresia
 from .camino import camino_de, inscripciones_de
 from .grupos import NO_CUENTAN, nombre_de, staff_del_centro
 from .models import (
-    AspectoRueda, Asistencia, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion,
-    LlamadaSeguimiento, NotaObservador, Pago, Persona, PiezasAvanzado, PuntajeAspecto, Schedule,
+    AspectoRueda, Asistencia, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, EquipoPL,
+    Fundacion, Legado, LlamadaInvitacion, LlamadaSeguimiento, NotaObservador, Pago, Persona, PiezasAvanzado,
+    PuntajeAspecto, RecaudoLegado, Schedule,
 )
 from .seguimiento import fechas_de_la_serie, hasta_por_defecto
 
@@ -810,3 +811,142 @@ class PiezasAvanzadoSerializer(serializers.ModelSerializer):
         inscripcion = validated_data.pop('inscripcion')
         piezas, _ = PiezasAvanzado.objects.update_or_create(inscripcion=inscripcion, defaults=validated_data)
         return piezas
+
+
+class FundacionSerializer(serializers.ModelSerializer):
+    total_recaudado = serializers.IntegerField(read_only=True, default=0)
+
+    class Meta:
+        model = Fundacion
+        fields = [
+            'id', 'nombre', 'descripcion', 'contacto_nombre', 'contacto_celular', 'activa', 'total_recaudado', 'tenant',
+        ]
+        read_only_fields = ['id', 'tenant']
+        validators = []
+
+    def validate_nombre(self, nombre):
+        nombre = nombre.strip()
+        otras = Fundacion.objects.filter(tenant=self.context.get('centro'), nombre__iexact=nombre)
+        if self.instance is not None:
+            otras = otras.exclude(pk=self.instance.pk)
+        if otras.exists():
+            raise serializers.ValidationError('Ya hay una fundación con ese nombre.')
+        return nombre
+
+
+class IntegranteEquipoSerializer(serializers.ModelSerializer):
+    nombre = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Enrollment
+        fields = ['id', 'nombre']
+
+    def get_nombre(self, obj):
+        return nombre_de(obj.student)
+
+
+class EquipoPLSerializer(serializers.ModelSerializer):
+    """Equipo de una edición del PL. Una inscripción está a lo sumo en un equipo de su edición."""
+
+    course_name = serializers.CharField(source='course.name', read_only=True)
+    integrantes = serializers.PrimaryKeyRelatedField(
+        queryset=Enrollment.objects.all(), many=True, required=False, write_only=True,
+    )
+    integrantes_detalle = IntegranteEquipoSerializer(source='integrantes', many=True, read_only=True)
+    total_recaudado = serializers.IntegerField(read_only=True, default=0)
+
+    class Meta:
+        model = EquipoPL
+        fields = [
+            'id', 'course', 'course_name', 'nombre', 'integrantes', 'integrantes_detalle', 'total_recaudado', 'tenant',
+        ]
+        read_only_fields = ['id', 'tenant']
+        validators = []
+
+    def validate_course(self, course):
+        if self.instance is not None and course != self.instance.course:
+            raise serializers.ValidationError('El equipo no se cambia de edición.')
+        validar_mismo_centro(self, course, 'La edición no pertenece a este centro.')
+        if course.program.nivel != Program.Nivel.PL:
+            raise serializers.ValidationError('Los equipos son solo del Programa de Liderazgo.')
+        return course
+
+    def validate(self, attrs):
+        course = attrs.get('course') or self.instance.course
+        nombre = attrs.get('nombre', self.instance.nombre if self.instance else '').strip()
+        if 'nombre' in attrs:
+            attrs['nombre'] = nombre
+        otros = EquipoPL.objects.filter(course=course, nombre__iexact=nombre)
+        if self.instance is not None:
+            otros = otros.exclude(pk=self.instance.pk)
+        if otros.exists():
+            raise serializers.ValidationError({'nombre': 'Ya hay un equipo con ese nombre en esta edición.'})
+
+        integrantes = attrs.get('integrantes')
+        if integrantes is not None:
+            for inscripcion in integrantes:
+                if inscripcion.course_id != course.id:
+                    raise serializers.ValidationError({'integrantes': 'Todos los integrantes deben ser de esta edición.'})
+                if inscripcion.status in NO_CUENTAN:
+                    raise serializers.ValidationError({'integrantes': f'{nombre_de(inscripcion.student)} no está activo.'})
+            en_otro = Enrollment.objects.filter(pk__in=[i.pk for i in integrantes], equipos_pl__course=course)
+            if self.instance is not None:
+                en_otro = en_otro.exclude(equipos_pl=self.instance)
+            en_otro = list(en_otro.select_related('student'))
+            if en_otro:
+                raise serializers.ValidationError(
+                    {'integrantes': f'{nombre_de(en_otro[0].student)} ya está en otro equipo de esta edición.'}
+                )
+        return attrs
+
+
+class LegadoSerializer(serializers.ModelSerializer):
+    equipo_nombre = serializers.CharField(source='equipo.nombre', read_only=True)
+    course = serializers.IntegerField(source='equipo.course_id', read_only=True)
+    course_name = serializers.CharField(source='equipo.course.name', read_only=True)
+    fundacion_nombre = serializers.CharField(source='fundacion.nombre', read_only=True)
+    total_recaudado = serializers.IntegerField(read_only=True, default=0)
+
+    class Meta:
+        model = Legado
+        fields = [
+            'id', 'equipo', 'equipo_nombre', 'course', 'course_name', 'nombre', 'fundacion', 'fundacion_nombre',
+            'descripcion', 'total_recaudado', 'tenant', 'created_at',
+        ]
+        read_only_fields = ['id', 'tenant', 'created_at']
+
+    def validate_equipo(self, equipo):
+        if self.instance is not None and equipo != self.instance.equipo:
+            raise serializers.ValidationError('El legado no se cambia de equipo.')
+        return validar_mismo_centro(self, equipo, 'El equipo no pertenece a este centro.')
+
+    def validate_fundacion(self, fundacion):
+        validar_mismo_centro(self, fundacion, 'La fundación no pertenece a este centro.')
+        if not fundacion.activa and (self.instance is None or self.instance.fundacion_id != fundacion.id):
+            raise serializers.ValidationError('La fundación está inactiva.')
+        return fundacion
+
+
+class RecaudoLegadoSerializer(serializers.ModelSerializer):
+    """Inspiración o enrolamiento: lo recolectado en donaciones para un legado, en una fecha."""
+
+    registrado_por_nombre = serializers.SerializerMethodField()
+
+    class Meta:
+        model = RecaudoLegado
+        fields = ['id', 'legado', 'fecha', 'valor', 'nota', 'registrado_por', 'registrado_por_nombre', 'tenant', 'created_at']
+        read_only_fields = ['id', 'registrado_por', 'tenant', 'created_at']
+        extra_kwargs = {'fecha': {'required': False}}
+
+    def get_registrado_por_nombre(self, obj):
+        return nombre_de(obj.registrado_por) if obj.registrado_por else None
+
+    def validate_legado(self, legado):
+        if self.instance is not None and legado != self.instance.legado:
+            raise serializers.ValidationError('El recaudo no se cambia de legado.')
+        return validar_mismo_centro(self, legado, 'El legado no pertenece a este centro.')
+
+    def validate_fecha(self, fecha):
+        if fecha > timezone.localdate():
+            raise serializers.ValidationError('La fecha del recaudo no puede estar en el futuro.')
+        return fecha

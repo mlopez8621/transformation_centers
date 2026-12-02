@@ -5,7 +5,8 @@ from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import MethodNotAllowed, NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch, Q, Sum
+from django.db.models.functions import Coalesce
 from django.http import JsonResponse
 from django.utils import timezone
 from tenants.models import Tenant
@@ -18,14 +19,15 @@ from centers.estudiante import AccesoNoPermitido, dar_acceso, inicio_del_estudia
 from centers.rueda import datos_rueda, es_la_persona, guardar_carta, puede_acompanar, registrar_evaluacion
 from centers.grupos import datos_estudiante, grupos_de_edicion, inscripciones_del_grupo, repartir
 from centers.models import (
-    AspectoRueda, Conversacion, Mensaje, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion,
-    LlamadaSeguimiento, NotaObservador, Pago, Persona, PiezasAvanzado,
+    AspectoRueda, Conversacion, Mensaje, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, EquipoPL,
+    Fundacion, Legado, LlamadaInvitacion, LlamadaSeguimiento, NotaObservador, Pago, Persona, PiezasAvanzado, RecaudoLegado,
 )
 from tenants.serializers import TenantSerializer
 from centers.serializers import (
     AspectoRuedaSerializer, CartaDeLogrosSerializer, EvaluacionRuedaSerializer,
     AsignarDirectorSerializer, AsignarStaffSerializer, CourseSerializer, DiaEdicionSerializer,
-    DirectorEdicionSerializer, EnrollmentSerializer, EntrenadorSerializer, GenerarDiasSerializer,
+    DirectorEdicionSerializer, EnrollmentSerializer, EntrenadorSerializer, EquipoPLSerializer, FundacionSerializer,
+    GenerarDiasSerializer, LegadoSerializer, RecaudoLegadoSerializer,
     LlamadaInvitacionSerializer, LlamadaSeguimientoSerializer, MarcarAsistenciaSerializer, NotaObservadorSerializer,
     PagoSerializer, PersonaSerializer, PiezasAvanzadoSerializer, ProgramarSeguimientoSerializer, ProgramSerializer,
     ReprogramarLlamadaSerializer, RepartirStaffSerializer, datos_prospecto,
@@ -69,6 +71,10 @@ def api_root(request):
             'rueda': '/api/rueda/',
             'conversaciones': '/api/conversaciones/',
             'piezas_avanzado': '/api/piezas-avanzado/',
+            'fundaciones': '/api/fundaciones/',
+            'equipos_pl': '/api/equipos-pl/',
+            'legados': '/api/legados/',
+            'recaudos_legado': '/api/recaudos-legado/',
             'cambiar_clave': '/api/auth/cambiar-clave/',
         }
     })
@@ -679,3 +685,69 @@ class EstudianteViewSet(CentroViewSet):
 
     def retrieve(self, request, *args, **kwargs):
         raise MethodNotAllowed(request.method)
+
+
+def con_total(queryset, camino):
+    return queryset.annotate(total_recaudado=Coalesce(Sum(camino), 0))
+
+
+class FundacionViewSet(CentroViewSet):
+    """Fundaciones que reciben los legados del PL, con lo recaudado para cada una."""
+    queryset = Fundacion.objects.all()
+    serializer_class = FundacionSerializer
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
+    pagination_class = None
+    mensaje_protegido = 'Esta fundación ya recibe legados. Desactívala en lugar de eliminarla.'
+
+    def get_queryset(self):
+        queryset = con_total(super().get_queryset(), 'legados__recaudos__valor')
+        return queryset.filter(activa=True) if self.request.query_params.get('activa') else queryset
+
+
+class EquipoPLViewSet(CentroViewSet):
+    """Equipos de las ediciones del Programa de Liderazgo y sus integrantes."""
+    queryset = EquipoPL.objects.select_related('course')
+    serializer_class = EquipoPLSerializer
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
+    pagination_class = None
+    mensaje_protegido = 'Este equipo ya tiene legados. Elimínalos antes de eliminar el equipo.'
+
+    def get_queryset(self):
+        queryset = con_total(super().get_queryset(), 'legados__recaudos__valor').prefetch_related('integrantes__student')
+        course = self.request.query_params.get('course')
+        return queryset.filter(course_id=course) if course else queryset
+
+
+class LegadoViewSet(CentroViewSet):
+    """Legados de los equipos del PL, con el total de inspiración o enrolamiento recolectado."""
+    queryset = Legado.objects.select_related('equipo__course', 'fundacion')
+    serializer_class = LegadoSerializer
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
+    pagination_class = None
+    mensaje_protegido = 'Este legado ya tiene recaudos. Elimínalos antes de eliminar el legado.'
+
+    def get_queryset(self):
+        queryset = con_total(super().get_queryset(), 'recaudos__valor')
+        filtros = {
+            'equipo_id': self.request.query_params.get('equipo'),
+            'equipo__course_id': self.request.query_params.get('course'),
+            'fundacion_id': self.request.query_params.get('fundacion'),
+        }
+        return queryset.filter(**{campo: valor for campo, valor in filtros.items() if valor})
+
+
+class RecaudoLegadoViewSet(CentroViewSet):
+    """Recaudos de un legado. Los registra oficina o el administrador."""
+    queryset = RecaudoLegado.objects.select_related('registrado_por')
+    serializer_class = RecaudoLegadoSerializer
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
+    roles_escritura = (Rol.ADMIN_CENTRO, Rol.REGISTRO)
+    pagination_class = None
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        legado = self.request.query_params.get('legado')
+        return queryset.filter(legado_id=legado) if legado else queryset
+
+    def perform_create(self, serializer):
+        serializer.save(tenant=self.centro, registrado_por=self.request.user)

@@ -688,3 +688,83 @@ class PiezasAvanzado(TenantAwareModel):
 
     def __str__(self):
         return str(self.inscripcion)
+
+
+class Fundacion(TenantAwareModel):
+    """Fundación que recibe los legados del Programa de Liderazgo."""
+
+    nombre = models.CharField(max_length=150, verbose_name='Nombre')
+    descripcion = models.TextField(blank=True, verbose_name='A qué se dedica')
+    contacto_nombre = models.CharField(max_length=150, blank=True, verbose_name='Contacto')
+    contacto_celular = models.CharField(max_length=20, blank=True, verbose_name='Celular del contacto')
+    activa = models.BooleanField(default=True, verbose_name='Activa')
+
+    class Meta:
+        verbose_name = 'Fundación'
+        verbose_name_plural = 'Fundaciones'
+        ordering = ['nombre']
+        constraints = [
+            models.UniqueConstraint(fields=['tenant', 'nombre'], name='fundacion_unica_por_centro'),
+        ]
+
+    def __str__(self):
+        return self.nombre
+
+
+class EquipoPL(TenantAwareModel):
+    """Equipo dentro de una edición del Programa de Liderazgo, por ejemplo «lidera larum pl 5»."""
+
+    course = models.ForeignKey(Course, on_delete=models.PROTECT, related_name='equipos', verbose_name='Edición')
+    nombre = models.CharField(max_length=150, verbose_name='Nombre')
+    integrantes = models.ManyToManyField(Enrollment, blank=True, related_name='equipos_pl', verbose_name='Integrantes')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Equipo del PL'
+        verbose_name_plural = 'Equipos del PL'
+        ordering = ['course', 'nombre']
+        constraints = [
+            models.UniqueConstraint(fields=['course', 'nombre'], name='equipo_unico_por_edicion'),
+        ]
+
+    def __str__(self):
+        return self.nombre
+
+
+class Legado(TenantAwareModel):
+    """Legado que hace un equipo del PL para una fundación."""
+
+    equipo = models.ForeignKey(EquipoPL, on_delete=models.PROTECT, related_name='legados', verbose_name='Equipo')
+    nombre = models.CharField(max_length=150, verbose_name='Nombre del legado')
+    fundacion = models.ForeignKey(Fundacion, on_delete=models.PROTECT, related_name='legados', verbose_name='Fundación')
+    descripcion = models.TextField(blank=True, verbose_name='Descripción')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Legado'
+        verbose_name_plural = 'Legados'
+        ordering = ['equipo', 'nombre']
+
+    def __str__(self):
+        return f'{self.nombre} · {self.equipo}'
+
+
+class RecaudoLegado(TenantAwareModel):
+    """Lo recolectado para un legado en donaciones: la inspiración o enrolamiento."""
+
+    legado = models.ForeignKey(Legado, on_delete=models.PROTECT, related_name='recaudos', verbose_name='Legado')
+    fecha = models.DateField(default=timezone.localdate, verbose_name='Fecha')
+    valor = models.PositiveBigIntegerField(validators=[MinValueValidator(1)], verbose_name='Valor (COP)')
+    nota = models.CharField(max_length=255, blank=True, verbose_name='Nota')
+    registrado_por = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, related_name='+', verbose_name='Registrado por',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Recaudo de legado'
+        verbose_name_plural = 'Recaudos de legados'
+        ordering = ['-fecha', '-created_at']
+
+    def __str__(self):
+        return f'{self.legado} · {self.valor}'
