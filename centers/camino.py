@@ -5,6 +5,7 @@ from typing import Optional
 
 from django.utils import timezone
 
+from .asistencia import asistencia_de
 from .models import Enrollment, Program
 
 Nivel = Program.Nivel
@@ -49,6 +50,8 @@ def inscripciones_de(persona):
 def camino_de(persona, ahora=None):
     """Estudiante: tiene una edición sin terminar y puede entrar a la sala (pago completo o acuerdo).
     Egresado: terminó el Programa de Liderazgo. Prospecto: todos los demás, con el motivo.
+
+    No continuó: se marcó así, o la edición ya terminó y faltó a algún día.
     """
     ahora = ahora or timezone.now()
     inscripciones = inscripciones_de(persona)
@@ -61,7 +64,10 @@ def camino_de(persona, ahora=None):
     empezadas = [e for e in inscripciones if e.course.start_date <= ahora]
     ultima = empezadas[-1] if empezadas else None
     sin_pago = next((e for e in vigentes if not e.puede_ingresar), None)
-    abandono = ultima is not None and ultima.status in NO_CUENTAN
+    abandono = ultima is not None and (
+        ultima.status in NO_CUENTAN
+        or (ultima.course.end_date < ahora and not asistencia_de(ultima, timezone.localdate(ahora)).completa)
+    )
 
     if ultima is not None and not abandono and ultima.course.program.nivel == Nivel.PL and sin_pago is None:
         return Camino(etapa=Etapa.EGRESADO, ultima=ultima)

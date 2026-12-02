@@ -1,12 +1,12 @@
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action, api_view, permission_classes
-from rest_framework.exceptions import MethodNotAllowed, PermissionDenied
+from rest_framework.exceptions import MethodNotAllowed, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.http import JsonResponse
 from tenants.models import Tenant
-from centers.asistencia import planilla_del_dia
+from centers.asistencia import alertas_de_desercion, planilla_del_dia
 from centers.camino import Etapa, camino_de
 from centers.models import (
     Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion, Pago, Persona,
@@ -18,6 +18,11 @@ from centers.serializers import (
     MarcarAsistenciaSerializer, PagoSerializer, PersonaSerializer, ProgramSerializer, datos_prospecto,
 )
 from .centro import CentroViewSet, PermisoTenant, Rol
+
+
+def inscripciones_para_camino():
+    """Inscripciones con lo que necesita el camino de la persona: nivel, días y llegadas."""
+    return Enrollment.objects.select_related('course__program').prefetch_related('course__dias', 'asistencias')
 
 
 @api_view(['GET'])
@@ -42,6 +47,7 @@ def api_root(request):
             'prospectos': '/api/prospectos/',
             'llamadas_invitacion': '/api/llamadas-invitacion/',
             'dias': '/api/dias/',
+            'alertas_desercion': '/api/alertas-desercion/',
         }
     })
 
@@ -149,7 +155,7 @@ class ProspectoViewSet(CentroViewSet):
     Primero quienes nunca se han llamado y luego los de última llamada más antigua.
     """
     queryset = Persona.objects.select_related('user').prefetch_related(
-        Prefetch('user__enrollments', queryset=Enrollment.objects.select_related('course__program')),
+        Prefetch('user__enrollments', queryset=inscripciones_para_camino()),
         Prefetch('llamadas_invitacion', queryset=LlamadaInvitacion.objects.order_by('-fecha')),
     )
     http_method_names = ['get', 'head', 'options']
@@ -249,6 +255,24 @@ class DiaEdicionViewSet(CentroViewSet):
         return Response(planilla_del_dia(dia))
 
 
+class AlertaDesercionViewSet(CentroViewSet):
+    """Quienes pueden entrar y faltaron a algún día ya cerrado. `?course=` revisa una edición."""
+    queryset = Course.objects.all()
+    http_method_names = ['get', 'head', 'options']
+
+    def list(self, request, *args, **kwargs):
+        if self.centro is None:
+            raise ValidationError({'detail': 'Indica el centro en el encabezado X-Centro.'})
+        alertas = alertas_de_desercion(self.centro, course_id=request.query_params.get('course'))
+        tipo = request.query_params.get('tipo')
+        if tipo:
+            alertas = [a for a in alertas if a['tipo'] == tipo]
+        return Response({'count': len(alertas), 'results': alertas})
+
+    def retrieve(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)
+
+
 class PagoViewSet(CentroViewSet):
     """Abonos de las inscripciones. Oficina los registra; solo el administrador del centro los elimina."""
     queryset = Pago.objects.select_related('registrado_por')
@@ -280,7 +304,7 @@ class PersonaViewSet(CentroViewSet):
     No se eliminan: la persona se conserva aunque deje de inscribirse.
     """
     queryset = Persona.objects.select_related('user').prefetch_related(
-        Prefetch('user__enrollments', queryset=Enrollment.objects.select_related('course__program')),
+        Prefetch('user__enrollments', queryset=inscripciones_para_camino()),
     )
     serializer_class = PersonaSerializer
     roles_escritura = (Rol.ADMIN_CENTRO, Rol.REGISTRO)

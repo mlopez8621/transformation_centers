@@ -131,9 +131,12 @@ export default function CenterLlegada() {
               <p className="text-gray-600">{center.name}</p>
             </div>
           </div>
-          {!veePanel && (
-            <button type="button" onClick={() => { auth.logout(); router.replace('/login') }} className="bg-gray-100 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-200">Salir</button>
-          )}
+          <div className="flex gap-3">
+            <button type="button" onClick={() => router.push(`/center/${slug}/alertas`)} className="bg-red-50 text-red-700 px-4 py-2 rounded-md hover:bg-red-100">Alertas de deserción</button>
+            {!veePanel && (
+              <button type="button" onClick={() => { auth.logout(); router.replace('/login') }} className="bg-gray-100 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-200">Salir</button>
+            )}
+          </div>
         </div>
       </header>
 
