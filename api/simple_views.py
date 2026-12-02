@@ -11,11 +11,14 @@ from django.utils import timezone
 from tenants.models import Tenant
 from centers.asistencia import alertas_de_desercion, planilla_del_dia
 from centers.camino import Etapa, camino_de
+from centers.chat import (
+    asegurar_conversaciones, datos_mensaje, mensajes_de, participa, puede_leer, resumen as resumen_conversaciones,
+)
 from centers.estudiante import AccesoNoPermitido, dar_acceso, inicio_del_estudiante
 from centers.rueda import datos_rueda, es_la_persona, guardar_carta, puede_acompanar, registrar_evaluacion
 from centers.grupos import datos_estudiante, grupos_de_edicion, inscripciones_del_grupo, repartir
 from centers.models import (
-    AspectoRueda, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion,
+    AspectoRueda, Conversacion, Mensaje, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion,
     LlamadaSeguimiento, NotaObservador, Pago, Persona,
 )
 from tenants.serializers import TenantSerializer
@@ -64,6 +67,7 @@ def api_root(request):
             'estudiante': '/api/estudiante/',
             'aspectos_rueda': '/api/aspectos-rueda/',
             'rueda': '/api/rueda/',
+            'conversaciones': '/api/conversaciones/',
             'cambiar_clave': '/api/auth/cambiar-clave/',
         }
     })
@@ -574,6 +578,60 @@ class RuedaViewSet(CentroViewSet):
         entrada.is_valid(raise_exception=True)
         registrar_evaluacion(persona, entrada.validated_data['puntajes'], request.user)
         return Response(datos_rueda(persona), status=status.HTTP_201_CREATED)
+
+
+class ConversacionViewSet(CentroViewSet):
+    """Mensajes del staff con su grupo: una conversación directa por estudiante y una de grupo por edición.
+
+    El administrador puede revisar todas con `?todas=1` (y `?course=`), pero solo escriben los participantes.
+    """
+    queryset = Conversacion.objects.select_related('course', 'staff', 'inscripcion__student')
+    http_method_names = ['get', 'post', 'head', 'options']
+    roles_lectura = (Rol.ADMIN_CENTRO, Rol.STAFF, Rol.ESTUDIANTE)
+    roles_escritura = (Rol.ADMIN_CENTRO, Rol.STAFF, Rol.ESTUDIANTE)
+    LARGO_MAXIMO = 4000
+
+    def list(self, request, *args, **kwargs):
+        if self.centro is None:
+            raise ValidationError({'detail': 'Indica el centro en el encabezado X-Centro.'})
+        user = request.user
+        params = request.query_params
+        if params.get('todas') in ('1', 'true') and ve_todos_los_grupos(user, self.centro):
+            conversaciones = self.get_queryset()
+        else:
+            conversaciones = asegurar_conversaciones(user, self.centro)
+        if params.get('course'):
+            conversaciones = conversaciones.filter(course_id=params['course'])
+        return Response(resumen_conversaciones(user, conversaciones))
+
+    def retrieve(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)
+
+    def create(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method, detail='Las conversaciones se crean solas a partir de los grupos.')
+
+    @action(detail=True, methods=['get', 'post'])
+    def mensajes(self, request, pk=None):
+        """GET trae los mensajes (`?despues=<id>` solo los nuevos) y marca leído; POST envía uno."""
+        conversacion = self.get_object()
+        user = request.user
+        if request.method == 'POST':
+            if not participa(user, conversacion):
+                raise PermissionDenied('Solo escriben el staff y las personas de su grupo.')
+            texto = (request.data.get('texto') or '').strip()
+            if not texto:
+                raise ValidationError({'texto': 'Escribe el mensaje.'})
+            if len(texto) > self.LARGO_MAXIMO:
+                raise ValidationError({'texto': f'El mensaje no puede pasar de {self.LARGO_MAXIMO} caracteres.'})
+            mensaje = Mensaje.objects.create(tenant=conversacion.tenant, conversacion=conversacion, autor=user, texto=texto)
+            return Response(datos_mensaje(mensaje, user), status=status.HTTP_201_CREATED)
+        if not puede_leer(user, conversacion):
+            raise PermissionDenied('No participas en esta conversación.')
+        try:
+            despues = int(request.query_params.get('despues') or 0)
+        except ValueError:
+            raise ValidationError({'despues': 'Debe ser el id de un mensaje.'})
+        return Response(mensajes_de(conversacion, user, despues))
 
 
 class EstudianteViewSet(CentroViewSet):

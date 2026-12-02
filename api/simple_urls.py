@@ -5,6 +5,7 @@ from .simple_views import (
     SimpleCourseViewSet, SimpleEnrollmentViewSet, EntrenadorViewSet, PersonaViewSet, PagoViewSet,
     ProspectoViewSet, LlamadaInvitacionViewSet, DiaEdicionViewSet, AlertaDesercionViewSet, MiGrupoViewSet,
     NotaObservadorViewSet, LlamadaSeguimientoViewSet, EstudianteViewSet, AspectoRuedaViewSet, RuedaViewSet,
+    ConversacionViewSet,
 )
 from .auth_views import CambiarClaveView, LoginView, LogoutView, MeView
 from .registration_views import register_center, check_slug_availability
@@ -27,6 +28,7 @@ router.register(r'llamadas-seguimiento', LlamadaSeguimientoViewSet)
 router.register(r'estudiante', EstudianteViewSet, basename='estudiante')
 router.register(r'aspectos-rueda', AspectoRuedaViewSet)
 router.register(r'rueda', RuedaViewSet, basename='rueda')
+router.register(r'conversaciones', ConversacionViewSet)
 
 urlpatterns = [
     path('', api_root, name='api-root'),

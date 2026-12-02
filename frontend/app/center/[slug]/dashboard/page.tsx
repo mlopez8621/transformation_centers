@@ -309,6 +309,20 @@ export default function CenterDashboard() {
 
           {puedeConfigurar && (
             <div className="bg-white rounded-lg shadow p-6">
+              <h3 className="text-lg font-semibold text-gray-900 mb-4">Mensajes</h3>
+              <p className="text-gray-600 mb-4">Conversaciones del staff con sus grupos</p>
+              <button
+                type="button"
+                onClick={() => router.push(`/center/${slug}/mensajes`)}
+                className="w-full bg-indigo-600 text-white py-2 px-4 rounded-md hover:bg-indigo-700 transition-colors"
+              >
+                Ver Mensajes
+              </button>
+            </div>
+          )}
+
+          {puedeConfigurar && (
+            <div className="bg-white rounded-lg shadow p-6">
               <h3 className="text-lg font-semibold text-gray-900 mb-4">Rueda de la vida</h3>
               <p className="text-gray-600 mb-4">Aspectos de la cometa y de la carta de logros</p>
               <button

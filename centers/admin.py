@@ -1,6 +1,6 @@
 from django.contrib import admin
 from .models import (
-    AspectoRueda, Asistencia, EvaluacionRueda, TransformationCenter, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador,
+    AspectoRueda, Asistencia, Conversacion, EvaluacionRueda, Mensaje, TransformationCenter, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador,
     LlamadaInvitacion, LlamadaSeguimiento, NotaObservador, Pago, Persona, Schedule,
 )
 
@@ -145,3 +145,18 @@ class EvaluacionRuedaAdmin(admin.ModelAdmin):
     list_display = ('persona', 'fecha', 'registrada_por')
     list_filter = ('tenant', 'fecha')
     raw_id_fields = ('persona', 'registrada_por')
+
+
+@admin.register(Conversacion)
+class ConversacionAdmin(admin.ModelAdmin):
+    list_display = ('tipo', 'staff', 'course', 'inscripcion', 'created_at')
+    list_filter = ('tenant', 'tipo')
+    raw_id_fields = ('staff', 'course', 'inscripcion')
+
+
+@admin.register(Mensaje)
+class MensajeAdmin(admin.ModelAdmin):
+    list_display = ('conversacion', 'autor', 'created_at')
+    list_filter = ('tenant', 'created_at')
+    search_fields = ('texto',)
+    raw_id_fields = ('conversacion', 'autor')
