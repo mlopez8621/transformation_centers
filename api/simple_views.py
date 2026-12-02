@@ -19,7 +19,7 @@ from centers.rueda import datos_rueda, es_la_persona, guardar_carta, puede_acomp
 from centers.grupos import datos_estudiante, grupos_de_edicion, inscripciones_del_grupo, repartir
 from centers.models import (
     AspectoRueda, Conversacion, Mensaje, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion,
-    LlamadaSeguimiento, NotaObservador, Pago, Persona,
+    LlamadaSeguimiento, NotaObservador, Pago, Persona, PiezasAvanzado,
 )
 from tenants.serializers import TenantSerializer
 from centers.serializers import (
@@ -27,7 +27,7 @@ from centers.serializers import (
     AsignarDirectorSerializer, AsignarStaffSerializer, CourseSerializer, DiaEdicionSerializer,
     DirectorEdicionSerializer, EnrollmentSerializer, EntrenadorSerializer, GenerarDiasSerializer,
     LlamadaInvitacionSerializer, LlamadaSeguimientoSerializer, MarcarAsistenciaSerializer, NotaObservadorSerializer,
-    PagoSerializer, PersonaSerializer, ProgramarSeguimientoSerializer, ProgramSerializer,
+    PagoSerializer, PersonaSerializer, PiezasAvanzadoSerializer, ProgramarSeguimientoSerializer, ProgramSerializer,
     ReprogramarLlamadaSerializer, RepartirStaffSerializer, datos_prospecto,
 )
 from .centro import CentroViewSet, PermisoTenant, Rol
@@ -68,6 +68,7 @@ def api_root(request):
             'aspectos_rueda': '/api/aspectos-rueda/',
             'rueda': '/api/rueda/',
             'conversaciones': '/api/conversaciones/',
+            'piezas_avanzado': '/api/piezas-avanzado/',
             'cambiar_clave': '/api/auth/cambiar-clave/',
         }
     })
@@ -632,6 +633,37 @@ class ConversacionViewSet(CentroViewSet):
         except ValueError:
             raise ValidationError({'despues': 'Debe ser el id de un mensaje.'})
         return Response(mensajes_de(conversacion, user, despues))
+
+
+class PiezasAvanzadoViewSet(CentroViewSet):
+    """Piezas del Avanzado. Las escriben el staff del grupo y el administrador; el estudiante ve las suyas."""
+    queryset = PiezasAvanzado.objects.select_related('inscripcion__student', 'inscripcion__course', 'actualizado_por')
+    serializer_class = PiezasAvanzadoSerializer
+    roles_lectura = (Rol.ADMIN_CENTRO, Rol.STAFF, Rol.ESTUDIANTE)
+    roles_escritura = (Rol.ADMIN_CENTRO, Rol.STAFF)
+    http_method_names = ['get', 'post', 'patch', 'head', 'options']
+    pagination_class = None
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        user = self.request.user
+        if not ve_todos_los_grupos(user, self.centro):
+            queryset = queryset.filter(Q(inscripcion__staff=user) | Q(inscripcion__student=user))
+        inscripcion = self.request.query_params.get('inscripcion')
+        return queryset.filter(inscripcion_id=inscripcion) if inscripcion else queryset
+
+    def exigir_grupo(self, inscripcion):
+        user = self.request.user
+        if not ve_todos_los_grupos(user, self.centro) and inscripcion.staff_id != user.id:
+            raise PermissionDenied('Solo escribes las piezas de estudiantes de tu grupo.')
+
+    def perform_create(self, serializer):
+        self.exigir_grupo(serializer.validated_data['inscripcion'])
+        serializer.save(tenant=self.centro, actualizado_por=self.request.user)
+
+    def perform_update(self, serializer):
+        self.exigir_grupo(serializer.instance.inscripcion)
+        serializer.save(actualizado_por=self.request.user)
 
 
 class EstudianteViewSet(CentroViewSet):

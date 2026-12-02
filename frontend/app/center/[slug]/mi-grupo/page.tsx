@@ -3,14 +3,21 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import NotasObservador from '@/components/NotasObservador'
+import PiezasAvanzado from '@/components/PiezasAvanzado'
 import RuedaDeLaVida from '@/components/RuedaDeLaVida'
 import { api, ESTADOS_PAGO, EstudianteGrupo, Tenant } from '@/lib/api'
 import { auth, ROLES_GRUPO, ROLES_PANEL_CENTRO } from '@/lib/auth'
 import { useSesionRequerida } from '@/lib/useSesion'
 
-type Panel = 'notas' | 'rueda'
+type Panel = 'notas' | 'rueda' | 'piezas'
 
-const PANELES: [Panel, string][] = [['notas', 'Notas'], ['rueda', 'Rueda']]
+const PANELES: [Panel, string][] = [['notas', 'Notas'], ['rueda', 'Rueda'], ['piezas', 'Piezas']]
+
+const disponible = (panel: Panel, estudiante: EstudianteGrupo) => {
+  if (panel === 'rueda') return Boolean(estudiante.persona)
+  if (panel === 'piezas') return estudiante.nivel === 'AVANZADO'
+  return true
+}
 
 export default function CenterMiGrupo() {
   const params = useParams()
@@ -112,7 +119,7 @@ export default function CenterMiGrupo() {
                         <p className="text-gray-600">Ángel {estudiante.angel_nombre}: <a href={`tel:${estudiante.angel_celular}`} className="text-indigo-700 hover:underline">{estudiante.angel_celular}</a></p>
                       )}
                       <div className="space-x-3">
-                        {PANELES.filter(([panel]) => panel === 'notas' || estudiante.persona).map(([panel, etiqueta]) => {
+                        {PANELES.filter(([panel]) => disponible(panel, estudiante)).map(([panel, etiqueta]) => {
                           const activo = abierto?.inscripcion === estudiante.inscripcion && abierto.panel === panel
                           return (
                             <button key={panel} type="button" onClick={() => setAbierto(activo ? null : { inscripcion: estudiante.inscripcion, panel })} className="text-indigo-700 hover:underline">
@@ -126,6 +133,11 @@ export default function CenterMiGrupo() {
                   {abierto?.inscripcion === estudiante.inscripcion && abierto.panel === 'rueda' && estudiante.persona && (
                     <div className="rounded-md bg-gray-50 p-4">
                       <RuedaDeLaVida centro={slug} persona={estudiante.persona} />
+                    </div>
+                  )}
+                  {abierto?.inscripcion === estudiante.inscripcion && abierto.panel === 'piezas' && (
+                    <div className="rounded-md bg-gray-50 p-4">
+                      <PiezasAvanzado centro={slug} inscripcion={estudiante.inscripcion} />
                     </div>
                   )}
                   {abierto?.inscripcion === estudiante.inscripcion && abierto.panel === 'notas' && (

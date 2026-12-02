@@ -9,7 +9,7 @@ from .camino import camino_de, inscripciones_de
 from .grupos import NO_CUENTAN, nombre_de, staff_del_centro
 from .models import (
     AspectoRueda, Asistencia, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion,
-    LlamadaSeguimiento, NotaObservador, Pago, Persona, PuntajeAspecto, Schedule,
+    LlamadaSeguimiento, NotaObservador, Pago, Persona, PiezasAvanzado, PuntajeAspecto, Schedule,
 )
 from .seguimiento import fechas_de_la_serie, hasta_por_defecto
 
@@ -777,3 +777,36 @@ class EvaluacionRuedaSerializer(_AspectosDeLaPersona):
 
     def validate_puntajes(self, items):
         return self.por_aspecto(items, 'valor', exigir_todos=True)
+
+
+class PiezasAvanzadoSerializer(serializers.ModelSerializer):
+    """Piezas del Avanzado. Crear sobre una inscripción que ya las tiene las actualiza."""
+
+    estudiante_nombre = serializers.CharField(source='inscripcion.student.get_full_name', read_only=True)
+    course_name = serializers.CharField(source='inscripcion.course.name', read_only=True)
+    actualizado_por_nombre = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PiezasAvanzado
+        fields = [
+            'id', 'inscripcion', 'estudiante_nombre', 'course_name', *PiezasAvanzado.CAMPOS,
+            'actualizado_por', 'actualizado_por_nombre', 'updated_at', 'tenant',
+        ]
+        read_only_fields = ['id', 'actualizado_por', 'updated_at', 'tenant']
+        extra_kwargs = {'inscripcion': {'validators': []}}
+
+    def get_actualizado_por_nombre(self, obj):
+        return nombre_de(obj.actualizado_por) if obj.actualizado_por else None
+
+    def validate_inscripcion(self, inscripcion):
+        if self.instance is not None and inscripcion != self.instance.inscripcion:
+            raise serializers.ValidationError('Las piezas no se cambian de inscripción.')
+        validar_inscripcion_activa(self, inscripcion)
+        if inscripcion.course.program.nivel != Program.Nivel.AVANZADO:
+            raise serializers.ValidationError('Las piezas son solo del Avanzado.')
+        return inscripcion
+
+    def create(self, validated_data):
+        inscripcion = validated_data.pop('inscripcion')
+        piezas, _ = PiezasAvanzado.objects.update_or_create(inscripcion=inscripcion, defaults=validated_data)
+        return piezas

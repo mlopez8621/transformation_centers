@@ -263,6 +263,7 @@ export interface EstudianteGrupo {
   angel_celular: string
   course: number | string
   course_name: string
+  nivel: Nivel
   estado_pago: EstadoPago
   staff: number | null
   dias_cerrados: number
@@ -360,6 +361,7 @@ export interface InicioEstudiante {
     pagado: number
     saldo: number
     staff: ContactoStaff | null
+    piezas: Record<CampoPieza, string> | null
   }[]
   proximas_llamadas: LlamadaDelEstudiante[]
   llamadas_recientes: LlamadaDelEstudiante[]
@@ -399,6 +401,22 @@ export interface Conversacion {
   participa: boolean
   sin_leer: number
   ultimo_mensaje: MensajeChat | null
+}
+
+export type CampoPieza = 'contrato_empoderante' | 'estiramiento' | 'cancion_cuna' | 'cancion_estiramiento'
+
+export const PIEZAS_AVANZADO: [CampoPieza, string][] = [
+  ['contrato_empoderante', 'Contrato empoderante'],
+  ['estiramiento', 'Estiramiento'],
+  ['cancion_cuna', 'Canción de cuna'],
+  ['cancion_estiramiento', 'Canción del estiramiento'],
+]
+
+export interface PiezasAvanzado extends Record<CampoPieza, string> {
+  id: number
+  inscripcion: number | string
+  actualizado_por_nombre: string | null
+  updated_at: string
 }
 
 export interface Enrollment {
@@ -629,6 +647,10 @@ export const api = {
     request<MensajeChat[]>(`/conversaciones/${conversacion}/mensajes/${despues ? `?despues=${despues}` : ''}`, undefined, centro),
   enviarMensaje: (centro: string, conversacion: number, texto: string) =>
     request<MensajeChat>(`/conversaciones/${conversacion}/mensajes/`, enviar('POST', { texto }), centro),
+  getPiezas: (centro: string, inscripcion: number | string) =>
+    request<PiezasAvanzado[]>(`/piezas-avanzado/?inscripcion=${inscripcion}`, undefined, centro),
+  guardarPiezas: (centro: string, inscripcion: number | string, piezas: Record<CampoPieza, string>) =>
+    request<PiezasAvanzado>('/piezas-avanzado/', enviar('POST', { inscripcion, ...piezas }), centro),
   deleteEnrollment: (centro: string, id: number | string) =>
     request<void>(`/enrollments/${id}/`, enviar('DELETE'), centro),
 }
