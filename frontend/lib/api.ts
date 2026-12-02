@@ -282,9 +282,33 @@ export interface GrupoStaff {
 export interface GruposEdicion {
   course: number | string
   course_name: string
+  nivel: Nivel
+  rol: RolDelEquipo
+  rol_nombre: string
   grupos: GrupoStaff[]
   sin_asignar: EstudianteGrupo[]
 }
+
+export type RolDelEquipo = 'REGISTRO' | 'STAFF' | 'SENIOR'
+
+export const ROLES_DEL_EQUIPO: [RolDelEquipo, string, string][] = [
+  ['REGISTRO', 'Oficina', 'Personas, inscripciones, pagos y llegada'],
+  ['STAFF', 'Staff', 'Acompaña grupos del Básico y el Avanzado'],
+  ['SENIOR', 'Senior', 'Acompaña grupos del Programa de Liderazgo'],
+]
+
+export interface Miembro {
+  id: number
+  first_name: string
+  last_name: string
+  email: string
+  celular: string
+  roles: RolDelEquipo[]
+  es_admin: boolean
+  puede_cambiar_clave: boolean
+}
+
+export type DatosMiembro = Partial<Pick<Miembro, 'first_name' | 'last_name' | 'email' | 'celular' | 'roles'>>
 
 export type TipoNota = 'OBSERVACION' | 'FALTA'
 
@@ -719,4 +743,11 @@ export const api = {
     request<void>(`/recaudos-legado/${id}/`, enviar('DELETE'), centro),
   deleteEnrollment: (centro: string, id: number | string) =>
     request<void>(`/enrollments/${id}/`, enviar('DELETE'), centro),
+  getMiembros: (centro: string) => getList<Miembro>('/miembros/', centro),
+  createMiembro: (centro: string, data: DatosMiembro) =>
+    request<Miembro & { clave: string | null }>('/miembros/', enviar('POST', data), centro),
+  updateMiembro: (centro: string, id: number, data: DatosMiembro) =>
+    request<Miembro>(`/miembros/${id}/`, enviar('PATCH', data), centro),
+  nuevaClaveMiembro: (centro: string, id: number) =>
+    request<{ email: string; clave: string }>(`/miembros/${id}/clave/`, enviar('POST', {}), centro),
 }

@@ -1,13 +1,16 @@
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api').replace(/\/$/, '')
 const SESSION_KEY = 'tc_sesion'
 
-export type Rol = 'ADMIN_CENTRO' | 'REGISTRO' | 'STAFF' | 'ESTUDIANTE'
+export type Rol = 'ADMIN_CENTRO' | 'REGISTRO' | 'STAFF' | 'SENIOR' | 'ESTUDIANTE'
+
+/** Acompañan a un grupo: el staff en el Básico y el Avanzado, el senior en el Programa de Liderazgo. */
+export const ROLES_ACOMPANANTE: Rol[] = ['STAFF', 'SENIOR']
 
 export const ROLES_PANEL_CENTRO: Rol[] = ['ADMIN_CENTRO', 'REGISTRO']
 
-export const ROLES_LLEGADA: Rol[] = ['ADMIN_CENTRO', 'REGISTRO', 'STAFF']
+export const ROLES_LLEGADA: Rol[] = ['ADMIN_CENTRO', 'REGISTRO', ...ROLES_ACOMPANANTE]
 
-export const ROLES_GRUPO: Rol[] = ['ADMIN_CENTRO', 'STAFF']
+export const ROLES_GRUPO: Rol[] = ['ADMIN_CENTRO', ...ROLES_ACOMPANANTE]
 
 export interface Membresia {
   centro_id: string
@@ -129,7 +132,7 @@ export const auth = {
     if (sesion.usuario.es_superadmin) return '/admin/dashboard'
     const centros = this.centrosGestionables(sesion)
     if (centros.length > 0) return `/center/${centros[0].centro_slug}/dashboard`
-    const staff = sesion.membresias.find((m) => m.rol === 'STAFF')
+    const staff = sesion.membresias.find((m) => ROLES_ACOMPANANTE.includes(m.rol))
     if (staff) return `/center/${staff.centro_slug}/mi-grupo`
     const estudiante = sesion.membresias.find((m) => m.rol === 'ESTUDIANTE')
     return estudiante ? `/estudiante/${estudiante.centro_slug}` : null

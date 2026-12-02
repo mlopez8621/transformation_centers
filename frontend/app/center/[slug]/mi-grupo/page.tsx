@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
+import CambiarClave from '@/components/CambiarClave'
 import NotasObservador from '@/components/NotasObservador'
 import PiezasAvanzado from '@/components/PiezasAvanzado'
 import RuedaDeLaVida from '@/components/RuedaDeLaVida'
@@ -160,6 +161,10 @@ export default function CenterMiGrupo() {
             </ul>
           </>
         )}
+
+        <section className="bg-white rounded-lg shadow p-4 max-w-md">
+          <CambiarClave />
+        </section>
       </main>
     </div>
   )

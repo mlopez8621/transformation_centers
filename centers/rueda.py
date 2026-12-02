@@ -10,10 +10,10 @@ Rol = Membresia.Rol
 
 
 def puede_acompanar(user, persona):
-    """El administrador, o el staff que tiene a la persona en su grupo en alguna edición."""
+    """El administrador, o el staff o senior que tiene a la persona en su grupo en alguna edición."""
     if user.es_superadmin or user.tiene_rol(persona.tenant, Rol.ADMIN_CENTRO):
         return True
-    return user.tiene_rol(persona.tenant, Rol.STAFF) and persona.user.enrollments.filter(
+    return user.tiene_rol(persona.tenant, *Membresia.ACOMPANANTES) and persona.user.enrollments.filter(
         tenant=persona.tenant, staff=user,
     ).exists()
 
