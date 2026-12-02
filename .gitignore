@@ -151,3 +151,7 @@ exports/
 
 # SonarQube
 .scannerwork/
+
+# Archivos generados por collectstatic y subidos por los usuarios
+staticfiles/
+media/
