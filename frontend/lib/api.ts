@@ -223,6 +223,37 @@ export interface Planilla {
 
 export type MomentoLlegada = 'oficina' | 'sala'
 
+export type TipoAlerta = 'NO_VOLVIO' | 'NUNCA_LLEGO' | 'INTERMITENTE'
+
+export const TIPOS_ALERTA: Record<TipoAlerta, string> = {
+  NO_VOLVIO: 'No volvió',
+  NUNCA_LLEGO: 'Nunca llegó',
+  INTERMITENTE: 'Faltó y regresó',
+}
+
+interface DiaResumen {
+  id: number | string
+  numero: number
+  fecha: string
+  bloque: number
+}
+
+export interface AlertaDesercion {
+  tipo: TipoAlerta
+  inscripcion: number | string
+  persona: number | string | null
+  nombre: string
+  celular: string
+  angel_nombre: string
+  angel_celular: string
+  course: number | string
+  course_name: string
+  dias_totales: number
+  dias_asistidos: number
+  faltados: DiaResumen[]
+  ultimo_asistido: DiaResumen | null
+}
+
 export interface Enrollment {
   id: number | string
   student?: number | string
@@ -315,6 +346,11 @@ export const api = {
     request<DiaEdicion[]>(`/courses/${curso}/dias/`, enviar('POST', fechas ? { fechas } : {}), centro),
   deleteDia: (centro: string, id: number | string) =>
     request<void>(`/dias/${id}/`, enviar('DELETE'), centro),
+  getAlertasDesercion: (centro: string, filtros: { course?: string; tipo?: string } = {}) => {
+    const query = new URLSearchParams(Object.entries(filtros).filter(([, valor]) => valor) as [string, string][])
+    const texto = query.toString()
+    return getList<AlertaDesercion>(`/alertas-desercion/${texto ? `?${texto}` : ''}`, centro)
+  },
   getPlanilla: (centro: string, dia: number | string) =>
     request<Planilla>(`/dias/${dia}/planilla/`, undefined, centro),
   marcarLlegada: (centro: string, dia: number | string, data: {
