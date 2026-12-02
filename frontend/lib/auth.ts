@@ -130,6 +130,8 @@ export const auth = {
     const centros = this.centrosGestionables(sesion)
     if (centros.length > 0) return `/center/${centros[0].centro_slug}/dashboard`
     const staff = sesion.membresias.find((m) => m.rol === 'STAFF')
-    return staff ? `/center/${staff.centro_slug}/mi-grupo` : null
+    if (staff) return `/center/${staff.centro_slug}/mi-grupo`
+    const estudiante = sesion.membresias.find((m) => m.rol === 'ESTUDIANTE')
+    return estudiante ? `/estudiante/${estudiante.centro_slug}` : null
   },
 }

@@ -42,6 +42,8 @@ class GruposBase(DesercionBase):
 
     def asignar(self, staff, *nombres):
         Enrollment.objects.filter(pk__in=[self.inscripciones[n].pk for n in nombres]).update(staff=staff)
+        for nombre in nombres:
+            self.inscripciones[nombre].refresh_from_db()
 
     def grupo_de(self, respuesta, staff):
         grupo = next(g for g in respuesta.data['grupos'] if g['staff'] == staff.id)

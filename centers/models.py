@@ -528,3 +528,243 @@ class LlamadaSeguimiento(TenantAwareModel):
 
     def __str__(self):
         return f'{self.inscripcion} · {self.fecha_hora:%Y-%m-%d %H:%M}'
+
+
+class AspectoRueda(TenantAwareModel):
+    """Aspecto de la rueda de la vida. La lista la ajusta cada centro; se desactiva en vez de borrarse."""
+
+    INICIALES = [
+        'Salud', 'Familia', 'Pareja y afecto', 'Trabajo y profesión', 'Dinero y finanzas',
+        'Amistades y vida social', 'Desarrollo personal', 'Espiritualidad',
+    ]
+
+    nombre = models.CharField(max_length=100, verbose_name='Nombre')
+    orden = models.PositiveSmallIntegerField(default=0, verbose_name='Orden')
+    activo = models.BooleanField(default=True, verbose_name='Activo')
+
+    class Meta:
+        verbose_name = 'Aspecto de la rueda'
+        verbose_name_plural = 'Aspectos de la rueda'
+        ordering = ['orden', 'id']
+        constraints = [
+            models.UniqueConstraint(fields=['tenant', 'nombre'], name='aspecto_unico_por_centro'),
+        ]
+
+    def __str__(self):
+        return self.nombre
+
+    @classmethod
+    def del_centro(cls, tenant):
+        """Aspectos activos del centro. La primera vez crea la lista inicial."""
+        if not cls.objects.filter(tenant=tenant).exists():
+            cls.objects.bulk_create([
+                cls(tenant=tenant, nombre=nombre, orden=orden) for orden, nombre in enumerate(cls.INICIALES, start=1)
+            ], ignore_conflicts=True)
+        return cls.objects.filter(tenant=tenant, activo=True)
+
+
+class DeclaracionAspecto(TenantAwareModel):
+    """Lo que la persona declara en un aspecto. Todas juntas forman su carta de logros."""
+
+    persona = models.ForeignKey(Persona, on_delete=models.CASCADE, related_name='declaraciones', verbose_name='Persona')
+    aspecto = models.ForeignKey(AspectoRueda, on_delete=models.PROTECT, related_name='declaraciones', verbose_name='Aspecto')
+    texto = models.TextField(verbose_name='Declaración')
+    updated_at = models.DateTimeField(auto_now=True, verbose_name='Última actualización')
+
+    class Meta:
+        verbose_name = 'Declaración'
+        verbose_name_plural = 'Declaraciones'
+        constraints = [
+            models.UniqueConstraint(fields=['persona', 'aspecto'], name='declaracion_unica_por_aspecto'),
+        ]
+
+    def __str__(self):
+        return f'{self.persona} · {self.aspecto}'
+
+
+class EvaluacionRueda(TenantAwareModel):
+    """Una puntuación completa de la rueda en una fecha. Las anteriores se conservan."""
+
+    persona = models.ForeignKey(Persona, on_delete=models.CASCADE, related_name='evaluaciones_rueda', verbose_name='Persona')
+    fecha = models.DateTimeField(default=timezone.now, verbose_name='Fecha')
+    registrada_por = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+', verbose_name='Registrada por')
+
+    class Meta:
+        verbose_name = 'Evaluación de la rueda'
+        verbose_name_plural = 'Evaluaciones de la rueda'
+        ordering = ['-fecha', '-id']
+
+    def __str__(self):
+        return f'{self.persona} · {self.fecha:%Y-%m-%d}'
+
+
+class PuntajeAspecto(models.Model):
+    PUNTAJE_MAXIMO = 10
+
+    evaluacion = models.ForeignKey(EvaluacionRueda, on_delete=models.CASCADE, related_name='puntajes', verbose_name='Evaluación')
+    aspecto = models.ForeignKey(AspectoRueda, on_delete=models.PROTECT, related_name='puntajes', verbose_name='Aspecto')
+    valor = models.PositiveSmallIntegerField(validators=[MaxValueValidator(PUNTAJE_MAXIMO)], verbose_name='Puntaje')
+
+    class Meta:
+        verbose_name = 'Puntaje'
+        verbose_name_plural = 'Puntajes'
+        constraints = [
+            models.UniqueConstraint(fields=['evaluacion', 'aspecto'], name='puntaje_unico_por_aspecto'),
+        ]
+
+
+class Conversacion(TenantAwareModel):
+    """Chat de un staff: directo con un estudiante de su grupo, o con todo su grupo de una edición."""
+
+    class Tipo(models.TextChoices):
+        DIRECTA = 'DIRECTA', 'Directa'
+        GRUPO = 'GRUPO', 'Grupo'
+
+    tipo = models.CharField(max_length=8, choices=Tipo.choices, verbose_name='Tipo')
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='conversaciones', verbose_name='Edición')
+    staff = models.ForeignKey(User, on_delete=models.CASCADE, related_name='conversaciones_staff', verbose_name='Staff')
+    inscripcion = models.ForeignKey(
+        Enrollment, on_delete=models.CASCADE, null=True, blank=True, related_name='conversaciones', verbose_name='Inscripción',
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Fecha de creación')
+
+    class Meta:
+        verbose_name = 'Conversación'
+        verbose_name_plural = 'Conversaciones'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['staff', 'inscripcion'], condition=models.Q(tipo='DIRECTA'), name='una_directa_por_estudiante_y_staff',
+            ),
+            models.UniqueConstraint(
+                fields=['staff', 'course'], condition=models.Q(tipo='GRUPO'), name='un_grupo_por_edicion_y_staff',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.get_tipo_display()} · {self.staff} · {self.course.name}'
+
+
+class Mensaje(TenantAwareModel):
+    conversacion = models.ForeignKey(Conversacion, on_delete=models.CASCADE, related_name='mensajes', verbose_name='Conversación')
+    autor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+', verbose_name='Autor')
+    texto = models.TextField(verbose_name='Texto')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Fecha y hora')
+
+    class Meta:
+        verbose_name = 'Mensaje'
+        verbose_name_plural = 'Mensajes'
+        ordering = ['id']
+
+
+class LecturaConversacion(models.Model):
+    """Hasta qué mensaje leyó cada participante, para contar los no leídos."""
+
+    conversacion = models.ForeignKey(Conversacion, on_delete=models.CASCADE, related_name='lecturas')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='+')
+    ultimo_leido = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['conversacion', 'user'], name='una_lectura_por_participante'),
+        ]
+
+
+class PiezasAvanzado(TenantAwareModel):
+    """Las cuatro piezas propias del Avanzado de un estudiante. Se completan y corrigen durante el taller."""
+
+    CAMPOS = ('contrato_empoderante', 'estiramiento', 'cancion_cuna', 'cancion_estiramiento')
+
+    inscripcion = models.OneToOneField(Enrollment, on_delete=models.CASCADE, related_name='piezas_avanzado', verbose_name='Inscripción')
+    contrato_empoderante = models.TextField(blank=True, verbose_name='Contrato empoderante')
+    estiramiento = models.TextField(blank=True, verbose_name='Estiramiento')
+    cancion_cuna = models.TextField(blank=True, verbose_name='Canción de cuna')
+    cancion_estiramiento = models.TextField(blank=True, verbose_name='Canción de estiramiento')
+    actualizado_por = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+', verbose_name='Actualizado por')
+    updated_at = models.DateTimeField(auto_now=True, verbose_name='Última actualización')
+
+    class Meta:
+        verbose_name = 'Piezas del Avanzado'
+        verbose_name_plural = 'Piezas del Avanzado'
+
+    def __str__(self):
+        return str(self.inscripcion)
+
+
+class Fundacion(TenantAwareModel):
+    """Fundación que recibe los legados del Programa de Liderazgo."""
+
+    nombre = models.CharField(max_length=150, verbose_name='Nombre')
+    descripcion = models.TextField(blank=True, verbose_name='A qué se dedica')
+    contacto_nombre = models.CharField(max_length=150, blank=True, verbose_name='Contacto')
+    contacto_celular = models.CharField(max_length=20, blank=True, verbose_name='Celular del contacto')
+    activa = models.BooleanField(default=True, verbose_name='Activa')
+
+    class Meta:
+        verbose_name = 'Fundación'
+        verbose_name_plural = 'Fundaciones'
+        ordering = ['nombre']
+        constraints = [
+            models.UniqueConstraint(fields=['tenant', 'nombre'], name='fundacion_unica_por_centro'),
+        ]
+
+    def __str__(self):
+        return self.nombre
+
+
+class EquipoPL(TenantAwareModel):
+    """Equipo dentro de una edición del Programa de Liderazgo, por ejemplo «lidera larum pl 5»."""
+
+    course = models.ForeignKey(Course, on_delete=models.PROTECT, related_name='equipos', verbose_name='Edición')
+    nombre = models.CharField(max_length=150, verbose_name='Nombre')
+    integrantes = models.ManyToManyField(Enrollment, blank=True, related_name='equipos_pl', verbose_name='Integrantes')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Equipo del PL'
+        verbose_name_plural = 'Equipos del PL'
+        ordering = ['course', 'nombre']
+        constraints = [
+            models.UniqueConstraint(fields=['course', 'nombre'], name='equipo_unico_por_edicion'),
+        ]
+
+    def __str__(self):
+        return self.nombre
+
+
+class Legado(TenantAwareModel):
+    """Legado que hace un equipo del PL para una fundación."""
+
+    equipo = models.ForeignKey(EquipoPL, on_delete=models.PROTECT, related_name='legados', verbose_name='Equipo')
+    nombre = models.CharField(max_length=150, verbose_name='Nombre del legado')
+    fundacion = models.ForeignKey(Fundacion, on_delete=models.PROTECT, related_name='legados', verbose_name='Fundación')
+    descripcion = models.TextField(blank=True, verbose_name='Descripción')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Legado'
+        verbose_name_plural = 'Legados'
+        ordering = ['equipo', 'nombre']
+
+    def __str__(self):
+        return f'{self.nombre} · {self.equipo}'
+
+
+class RecaudoLegado(TenantAwareModel):
+    """Lo recolectado para un legado en donaciones: la inspiración o enrolamiento."""
+
+    legado = models.ForeignKey(Legado, on_delete=models.PROTECT, related_name='recaudos', verbose_name='Legado')
+    fecha = models.DateField(default=timezone.localdate, verbose_name='Fecha')
+    valor = models.PositiveBigIntegerField(validators=[MinValueValidator(1)], verbose_name='Valor (COP)')
+    nota = models.CharField(max_length=255, blank=True, verbose_name='Nota')
+    registrado_por = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, related_name='+', verbose_name='Registrado por',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Recaudo de legado'
+        verbose_name_plural = 'Recaudos de legados'
+        ordering = ['-fecha', '-created_at']
+
+    def __str__(self):
+        return f'{self.legado} · {self.valor}'
