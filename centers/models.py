@@ -491,3 +491,40 @@ class NotaObservador(TenantAwareModel):
 
     def __str__(self):
         return f'{self.inscripcion} · {self.get_tipo_display()}'
+
+
+class LlamadaSeguimiento(TenantAwareModel):
+    """Llamada agendada entre un entrenamiento y el siguiente. La hace el estudiante; el staff la espera.
+
+    Reprogramar no cambia la llamada que no se hizo: crea otra que apunta a ella.
+    """
+
+    class Estado(models.TextChoices):
+        PROGRAMADA = 'PROGRAMADA', 'Programada'
+        REALIZADA = 'REALIZADA', 'Realizada'
+        NO_REALIZADA = 'NO_REALIZADA', 'No realizada'
+
+    inscripcion = models.ForeignKey(
+        Enrollment, on_delete=models.PROTECT, related_name='llamadas_seguimiento', verbose_name='Inscripción',
+    )
+    staff = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='llamadas_que_espera', verbose_name='Staff',
+    )
+    fecha_hora = models.DateTimeField(verbose_name='Fecha y hora')
+    estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.PROGRAMADA, verbose_name='Estado')
+    nota = models.TextField(blank=True, verbose_name='Nota')
+    reprogramada_desde = models.OneToOneField(
+        'self', on_delete=models.SET_NULL, null=True, blank=True, related_name='reprogramacion',
+        verbose_name='Reprograma a',
+    )
+    creada_por = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+', verbose_name='Creada por')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Fecha de registro')
+    updated_at = models.DateTimeField(auto_now=True, verbose_name='Última actualización')
+
+    class Meta:
+        verbose_name = 'Llamada de seguimiento'
+        verbose_name_plural = 'Llamadas de seguimiento'
+        ordering = ['fecha_hora']
+
+    def __str__(self):
+        return f'{self.inscripcion} · {self.fecha_hora:%Y-%m-%d %H:%M}'
