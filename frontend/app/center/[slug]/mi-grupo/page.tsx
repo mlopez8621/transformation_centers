@@ -75,6 +75,9 @@ export default function CenterMiGrupo() {
             <button type="button" onClick={() => router.push(`/center/${slug}/mensajes`)} className="bg-indigo-50 text-indigo-700 px-4 py-2 rounded-md hover:bg-indigo-100">Mensajes</button>
             <button type="button" onClick={() => router.push(`/center/${slug}/llamadas`)} className="bg-indigo-50 text-indigo-700 px-4 py-2 rounded-md hover:bg-indigo-100">Llamadas</button>
             <button type="button" onClick={() => router.push(`/center/${slug}/llegada`)} className="bg-indigo-50 text-indigo-700 px-4 py-2 rounded-md hover:bg-indigo-100">Llegada</button>
+            {estudiantes.some(e => e.nivel === 'PL') && (
+              <button type="button" onClick={() => router.push(`/center/${slug}/legados`)} className="bg-indigo-50 text-indigo-700 px-4 py-2 rounded-md hover:bg-indigo-100">Legados</button>
+            )}
             {!veePanel && (
               <button type="button" onClick={() => { auth.logout(); router.replace('/login') }} className="bg-gray-100 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-200">Salir</button>
             )}

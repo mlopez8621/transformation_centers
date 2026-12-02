@@ -419,6 +419,47 @@ export interface PiezasAvanzado extends Record<CampoPieza, string> {
   updated_at: string
 }
 
+export interface Fundacion {
+  id: number
+  nombre: string
+  descripcion: string
+  contacto_nombre: string
+  contacto_celular: string
+  activa: boolean
+  total_recaudado: number
+}
+
+export interface EquipoPL {
+  id: number
+  course: number
+  course_name: string
+  nombre: string
+  integrantes_detalle: { id: number; nombre: string }[]
+  total_recaudado: number
+}
+
+export interface Legado {
+  id: number
+  equipo: number
+  equipo_nombre: string
+  course: number
+  course_name: string
+  nombre: string
+  fundacion: number
+  fundacion_nombre: string
+  descripcion: string
+  total_recaudado: number
+}
+
+export interface RecaudoLegado {
+  id: number
+  legado: number
+  fecha: string
+  valor: number
+  nota: string
+  registrado_por_nombre: string | null
+}
+
 export interface Enrollment {
   id: number | string
   student?: number | string
@@ -651,6 +692,31 @@ export const api = {
     request<PiezasAvanzado[]>(`/piezas-avanzado/?inscripcion=${inscripcion}`, undefined, centro),
   guardarPiezas: (centro: string, inscripcion: number | string, piezas: Record<CampoPieza, string>) =>
     request<PiezasAvanzado>('/piezas-avanzado/', enviar('POST', { inscripcion, ...piezas }), centro),
+  getFundaciones: (centro: string) => getList<Fundacion>('/fundaciones/', centro),
+  createFundacion: (centro: string, data: Partial<Fundacion>) =>
+    request<Fundacion>('/fundaciones/', enviar('POST', data), centro),
+  updateFundacion: (centro: string, id: number, data: Partial<Fundacion>) =>
+    request<Fundacion>(`/fundaciones/${id}/`, enviar('PATCH', data), centro),
+  getEquiposPL: (centro: string, curso: number | string) =>
+    getList<EquipoPL>(`/equipos-pl/?course=${curso}`, centro),
+  createEquipoPL: (centro: string, data: { course: number | string; nombre: string; integrantes: (number | string)[] }) =>
+    request<EquipoPL>('/equipos-pl/', enviar('POST', data), centro),
+  updateEquipoPL: (centro: string, id: number, data: { nombre?: string; integrantes?: (number | string)[] }) =>
+    request<EquipoPL>(`/equipos-pl/${id}/`, enviar('PATCH', data), centro),
+  deleteEquipoPL: (centro: string, id: number) =>
+    request<void>(`/equipos-pl/${id}/`, enviar('DELETE'), centro),
+  getLegados: (centro: string, curso: number | string) =>
+    getList<Legado>(`/legados/?course=${curso}`, centro),
+  createLegado: (centro: string, data: { equipo: number; nombre: string; fundacion: number; descripcion?: string }) =>
+    request<Legado>('/legados/', enviar('POST', data), centro),
+  deleteLegado: (centro: string, id: number) =>
+    request<void>(`/legados/${id}/`, enviar('DELETE'), centro),
+  getRecaudos: (centro: string, legado: number) =>
+    getList<RecaudoLegado>(`/recaudos-legado/?legado=${legado}`, centro),
+  createRecaudo: (centro: string, data: { legado: number; valor: number; fecha?: string; nota?: string }) =>
+    request<RecaudoLegado>('/recaudos-legado/', enviar('POST', data), centro),
+  deleteRecaudo: (centro: string, id: number) =>
+    request<void>(`/recaudos-legado/${id}/`, enviar('DELETE'), centro),
   deleteEnrollment: (centro: string, id: number | string) =>
     request<void>(`/enrollments/${id}/`, enviar('DELETE'), centro),
 }

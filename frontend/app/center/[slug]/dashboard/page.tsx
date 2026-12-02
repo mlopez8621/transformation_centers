@@ -336,6 +336,18 @@ export default function CenterDashboard() {
           )}
 
           <div className="bg-white rounded-lg shadow p-6">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">Equipos y legados</h3>
+            <p className="text-gray-600 mb-4">Programa de Liderazgo: legados, fundaciones y recaudos</p>
+            <button
+              type="button"
+              onClick={() => router.push(`/center/${slug}/legados`)}
+              className="w-full bg-indigo-600 text-white py-2 px-4 rounded-md hover:bg-indigo-700 transition-colors"
+            >
+              Ver Legados
+            </button>
+          </div>
+
+          <div className="bg-white rounded-lg shadow p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Entrenadores</h3>
             <p className="text-gray-600 mb-4">Directorio de entrenadores para dirigir ediciones</p>
             <button

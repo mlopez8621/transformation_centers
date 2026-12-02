@@ -2,6 +2,7 @@ from django.contrib import admin
 from .models import (
     AspectoRueda, Asistencia, Conversacion, EvaluacionRueda, Mensaje, TransformationCenter, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador,
     LlamadaInvitacion, LlamadaSeguimiento, NotaObservador, Pago, Persona, PiezasAvanzado, Schedule,
+    EquipoPL, Fundacion, Legado, RecaudoLegado,
 )
 
 
@@ -167,3 +168,33 @@ class PiezasAvanzadoAdmin(admin.ModelAdmin):
     list_display = ('inscripcion', 'actualizado_por', 'updated_at')
     list_filter = ('tenant',)
     raw_id_fields = ('inscripcion', 'actualizado_por')
+
+
+@admin.register(Fundacion)
+class FundacionAdmin(admin.ModelAdmin):
+    list_display = ('nombre', 'contacto_nombre', 'contacto_celular', 'activa')
+    list_filter = ('tenant', 'activa')
+    search_fields = ('nombre',)
+
+
+@admin.register(EquipoPL)
+class EquipoPLAdmin(admin.ModelAdmin):
+    list_display = ('nombre', 'course')
+    list_filter = ('tenant',)
+    search_fields = ('nombre',)
+    raw_id_fields = ('course', 'integrantes')
+
+
+@admin.register(Legado)
+class LegadoAdmin(admin.ModelAdmin):
+    list_display = ('nombre', 'equipo', 'fundacion')
+    list_filter = ('tenant', 'fundacion')
+    search_fields = ('nombre',)
+    raw_id_fields = ('equipo',)
+
+
+@admin.register(RecaudoLegado)
+class RecaudoLegadoAdmin(admin.ModelAdmin):
+    list_display = ('legado', 'fecha', 'valor', 'registrado_por')
+    list_filter = ('tenant', 'fecha')
+    raw_id_fields = ('legado', 'registrado_por')
