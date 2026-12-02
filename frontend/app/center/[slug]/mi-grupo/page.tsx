@@ -65,6 +65,7 @@ export default function CenterMiGrupo() {
             </div>
           </div>
           <div className="flex gap-3">
+            <button type="button" onClick={() => router.push(`/center/${slug}/mensajes`)} className="bg-indigo-50 text-indigo-700 px-4 py-2 rounded-md hover:bg-indigo-100">Mensajes</button>
             <button type="button" onClick={() => router.push(`/center/${slug}/llamadas`)} className="bg-indigo-50 text-indigo-700 px-4 py-2 rounded-md hover:bg-indigo-100">Llamadas</button>
             <button type="button" onClick={() => router.push(`/center/${slug}/llegada`)} className="bg-indigo-50 text-indigo-700 px-4 py-2 rounded-md hover:bg-indigo-100">Llegada</button>
             {!veePanel && (

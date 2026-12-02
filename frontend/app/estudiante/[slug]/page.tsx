@@ -32,6 +32,7 @@ export default function InicioDelEstudiante() {
 
   const [datos, setDatos] = useState<InicioEstudiante | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [sinLeer, setSinLeer] = useState(0)
   const [verClave, setVerClave] = useState(false)
   const [clave, setClave] = useState({ actual: '', nueva: '', repetir: '' })
   const [mensajeClave, setMensajeClave] = useState<string | null>(null)
@@ -42,6 +43,9 @@ export default function InicioDelEstudiante() {
     api.getInicioEstudiante(slug)
       .then(setDatos)
       .catch(err => setError(err instanceof Error ? err.message : 'No se pudo cargar tu información'))
+    api.getConversaciones(slug)
+      .then(lista => setSinLeer(lista.reduce((total, c) => total + c.sin_leer, 0)))
+      .catch(() => setSinLeer(0))
   }, [slug, sesion])
 
   const cambiarClave = async (event: FormEvent) => {
@@ -106,6 +110,14 @@ export default function InicioDelEstudiante() {
                 </details>
               )}
             </section>
+
+            <button type="button" onClick={() => router.push(`/estudiante/${slug}/mensajes`)} className="w-full rounded-xl bg-white shadow p-4 text-left flex items-center justify-between">
+              <span>
+                <span className="block text-lg font-semibold text-gray-900">Mensajes</span>
+                <span className="text-sm text-gray-600">Con tu staff y tu grupo →</span>
+              </span>
+              {sinLeer > 0 && <span className="rounded-full bg-indigo-600 px-3 py-1 text-sm font-semibold text-white">{sinLeer}</span>}
+            </button>
 
             <button type="button" onClick={() => router.push(`/estudiante/${slug}/rueda`)} className="w-full rounded-xl bg-white shadow p-4 text-left">
               <span className="block text-lg font-semibold text-gray-900">Tu rueda de la vida</span>

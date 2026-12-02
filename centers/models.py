@@ -611,3 +611,59 @@ class PuntajeAspecto(models.Model):
         constraints = [
             models.UniqueConstraint(fields=['evaluacion', 'aspecto'], name='puntaje_unico_por_aspecto'),
         ]
+
+
+class Conversacion(TenantAwareModel):
+    """Chat de un staff: directo con un estudiante de su grupo, o con todo su grupo de una edición."""
+
+    class Tipo(models.TextChoices):
+        DIRECTA = 'DIRECTA', 'Directa'
+        GRUPO = 'GRUPO', 'Grupo'
+
+    tipo = models.CharField(max_length=8, choices=Tipo.choices, verbose_name='Tipo')
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='conversaciones', verbose_name='Edición')
+    staff = models.ForeignKey(User, on_delete=models.CASCADE, related_name='conversaciones_staff', verbose_name='Staff')
+    inscripcion = models.ForeignKey(
+        Enrollment, on_delete=models.CASCADE, null=True, blank=True, related_name='conversaciones', verbose_name='Inscripción',
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Fecha de creación')
+
+    class Meta:
+        verbose_name = 'Conversación'
+        verbose_name_plural = 'Conversaciones'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['staff', 'inscripcion'], condition=models.Q(tipo='DIRECTA'), name='una_directa_por_estudiante_y_staff',
+            ),
+            models.UniqueConstraint(
+                fields=['staff', 'course'], condition=models.Q(tipo='GRUPO'), name='un_grupo_por_edicion_y_staff',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.get_tipo_display()} · {self.staff} · {self.course.name}'
+
+
+class Mensaje(TenantAwareModel):
+    conversacion = models.ForeignKey(Conversacion, on_delete=models.CASCADE, related_name='mensajes', verbose_name='Conversación')
+    autor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+', verbose_name='Autor')
+    texto = models.TextField(verbose_name='Texto')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Fecha y hora')
+
+    class Meta:
+        verbose_name = 'Mensaje'
+        verbose_name_plural = 'Mensajes'
+        ordering = ['id']
+
+
+class LecturaConversacion(models.Model):
+    """Hasta qué mensaje leyó cada participante, para contar los no leídos."""
+
+    conversacion = models.ForeignKey(Conversacion, on_delete=models.CASCADE, related_name='lecturas')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='+')
+    ultimo_leido = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['conversacion', 'user'], name='una_lectura_por_participante'),
+        ]

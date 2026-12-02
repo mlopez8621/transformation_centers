@@ -381,6 +381,26 @@ export interface Rueda {
   puntaje_maximo: number
 }
 
+export interface MensajeChat {
+  id: number
+  texto: string
+  autor: number | null
+  autor_nombre: string
+  propio: boolean
+  created_at: string
+}
+
+export interface Conversacion {
+  id: number
+  tipo: 'DIRECTA' | 'GRUPO'
+  titulo: string
+  course: number
+  course_name: string
+  participa: boolean
+  sin_leer: number
+  ultimo_mensaje: MensajeChat | null
+}
+
 export interface Enrollment {
   id: number | string
   student?: number | string
@@ -603,6 +623,12 @@ export const api = {
     request<Rueda>('/rueda/carta/', enviar('POST', { declaraciones, ...(persona ? { persona } : {}) }), centro),
   puntuarRueda: (centro: string, puntajes: { aspecto: number; valor: number }[], persona?: number | string) =>
     request<Rueda>('/rueda/evaluaciones/', enviar('POST', { puntajes, ...(persona ? { persona } : {}) }), centro),
+  getConversaciones: (centro: string, todas = false) =>
+    getList<Conversacion>(`/conversaciones/${todas ? '?todas=1' : ''}`, centro),
+  getMensajes: (centro: string, conversacion: number, despues = 0) =>
+    request<MensajeChat[]>(`/conversaciones/${conversacion}/mensajes/${despues ? `?despues=${despues}` : ''}`, undefined, centro),
+  enviarMensaje: (centro: string, conversacion: number, texto: string) =>
+    request<MensajeChat>(`/conversaciones/${conversacion}/mensajes/`, enviar('POST', { texto }), centro),
   deleteEnrollment: (centro: string, id: number | string) =>
     request<void>(`/enrollments/${id}/`, enviar('DELETE'), centro),
 }
