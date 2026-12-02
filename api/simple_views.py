@@ -6,15 +6,16 @@ from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.http import JsonResponse
 from tenants.models import Tenant
+from centers.asistencia import planilla_del_dia
 from centers.camino import Etapa, camino_de
 from centers.models import (
-    Program, Course, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion, Pago, Persona,
+    Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion, Pago, Persona,
 )
 from tenants.serializers import TenantSerializer
 from centers.serializers import (
-    AsignarDirectorSerializer, CourseSerializer, DirectorEdicionSerializer, EnrollmentSerializer,
-    EntrenadorSerializer, LlamadaInvitacionSerializer, PagoSerializer, PersonaSerializer, ProgramSerializer,
-    datos_prospecto,
+    AsignarDirectorSerializer, CourseSerializer, DiaEdicionSerializer, DirectorEdicionSerializer,
+    EnrollmentSerializer, EntrenadorSerializer, GenerarDiasSerializer, LlamadaInvitacionSerializer,
+    MarcarAsistenciaSerializer, PagoSerializer, PersonaSerializer, ProgramSerializer, datos_prospecto,
 )
 from .centro import CentroViewSet, PermisoTenant, Rol
 
@@ -40,6 +41,7 @@ def api_root(request):
             'pagos': '/api/pagos/',
             'prospectos': '/api/prospectos/',
             'llamadas_invitacion': '/api/llamadas-invitacion/',
+            'dias': '/api/dias/',
         }
     })
 
@@ -71,7 +73,7 @@ class SimpleCourseViewSet(CentroViewSet):
     """Ediciones del centro. Las gestiona el administrador del centro."""
     queryset = Course.objects.select_related('program').prefetch_related('directores__entrenador')
     serializer_class = CourseSerializer
-    mensaje_protegido = 'La edición tiene pagos registrados; no se puede eliminar.'
+    mensaje_protegido = 'La edición tiene pagos o llegadas registradas; no se puede eliminar.'
 
     @action(detail=True, methods=['post', 'delete'])
     def director(self, request, pk=None):
@@ -92,6 +94,22 @@ class SimpleCourseViewSet(CentroViewSet):
         edicion = self.get_object()
         historial = edicion.directores.select_related('entrenador', 'asignado_por')
         return Response(DirectorEdicionSerializer(historial, many=True).data)
+
+    @action(detail=True, methods=['get', 'post'])
+    def dias(self, request, pk=None):
+        """GET lista los días; POST los crea (sin fechas, uno por cada día entre inicio y fin)."""
+        edicion = self.get_object()
+        if request.method == 'POST':
+            entrada = GenerarDiasSerializer(data=request.data, context={'edicion': edicion})
+            entrada.is_valid(raise_exception=True)
+            existentes = set(edicion.dias.values_list('fecha', flat=True))
+            with transaction.atomic():
+                DiaEdicion.objects.bulk_create([
+                    DiaEdicion(tenant=edicion.tenant, course=edicion, fecha=fecha, numero=0)
+                    for fecha in entrada.validated_data['fechas'] if fecha not in existentes
+                ])
+                DiaEdicion.renumerar(edicion)
+        return Response(DiaEdicionSerializer(edicion.dias.order_by('fecha'), many=True).data)
 
 
 class EntrenadorViewSet(CentroViewSet):
@@ -191,6 +209,44 @@ class LlamadaInvitacionViewSet(CentroViewSet):
         if not (propia or user.es_superadmin or user.tiene_rol(self.centro, Rol.ADMIN_CENTRO)):
             raise PermissionDenied('Solo quien la anotó o el administrador del centro elimina la llamada.')
         instance.delete()
+
+
+class DiaEdicionViewSet(CentroViewSet):
+    """Días de las ediciones y su planilla de llegada.
+
+    Los días los crea y borra el administrador del centro. La llegada la marcan oficina, staff y el administrador.
+    """
+    queryset = DiaEdicion.objects.select_related('course')
+    serializer_class = DiaEdicionSerializer
+    http_method_names = ['get', 'post', 'delete', 'head', 'options']
+    roles_por_accion = {'marcar': (Rol.ADMIN_CENTRO, Rol.REGISTRO, Rol.STAFF)}
+    mensaje_protegido = 'Este día ya tiene llegadas registradas; no se puede eliminar.'
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        course = self.request.query_params.get('course')
+        return queryset.filter(course_id=course) if course else queryset
+
+    def create(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method, detail='Crea los días desde la edición: /api/courses/{id}/dias/.')
+
+    def perform_destroy(self, instance):
+        edicion = instance.course
+        super().perform_destroy(instance)
+        DiaEdicion.renumerar(edicion)
+
+    @action(detail=True, methods=['get'])
+    def planilla(self, request, pk=None):
+        return Response(planilla_del_dia(self.get_object()))
+
+    @action(detail=True, methods=['post'])
+    def marcar(self, request, pk=None):
+        """Marca o quita la llegada a la oficina o la entrada a la sala de una persona."""
+        dia = self.get_object()
+        entrada = MarcarAsistenciaSerializer(data=request.data, context={'dia': dia})
+        entrada.is_valid(raise_exception=True)
+        entrada.registrar(request.user)
+        return Response(planilla_del_dia(dia))
 
 
 class PagoViewSet(CentroViewSet):

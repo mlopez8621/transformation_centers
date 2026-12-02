@@ -17,6 +17,8 @@ class CentroViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
     roles_lectura = (Rol.ADMIN_CENTRO, Rol.REGISTRO, Rol.STAFF)
     roles_escritura = (Rol.ADMIN_CENTRO,)
+    # Roles para acciones puntuales que no siguen la regla de lectura/escritura.
+    roles_por_accion = {}
     centro = None
 
     def initial(self, request, *args, **kwargs):
@@ -41,7 +43,8 @@ class CentroViewSet(viewsets.ModelViewSet):
         roles = user.roles_en(centro)
         if not roles:
             raise exceptions.NotFound('Centro no encontrado.')
-        if not roles & set(self.roles_lectura if lectura else self.roles_escritura):
+        permitidos = self.roles_por_accion.get(self.action) or (self.roles_lectura if lectura else self.roles_escritura)
+        if not roles & set(permitidos):
             raise exceptions.PermissionDenied('Tu rol no permite esta acción en este centro.')
         return centro
 
