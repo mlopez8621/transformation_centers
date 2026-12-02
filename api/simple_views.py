@@ -19,22 +19,22 @@ from centers.chat import (
 from centers.equipo import la_gestiona_el_centro, miembros_del_equipo
 from centers.estudiante import AccesoNoPermitido, clave_nueva, dar_acceso, inicio_del_estudiante
 from centers.rueda import datos_rueda, es_la_persona, guardar_carta, puede_acompanar, registrar_evaluacion
-from centers.grupos import datos_estudiante, grupos_de_edicion, inscripciones_del_grupo, repartir
+from centers.grupos import datos_estudiante, dirige, ediciones_que_dirige, grupos_de_edicion, inscripciones_del_grupo, repartir
 from centers.models import (
-    AspectoRueda, Conversacion, Mensaje, Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, EquipoPL,
+    AspectoRueda, Conversacion, Mensaje, Program, Course, DiaEdicion, Enrollment, Entrenador, EntrenadorEdicion, EquipoPL,
     Fundacion, Legado, LlamadaInvitacion, LlamadaSeguimiento, NotaObservador, Pago, Persona, PiezasAvanzado, RecaudoLegado,
 )
 from tenants.serializers import TenantSerializer
 from centers.serializers import (
     AspectoRuedaSerializer, CartaDeLogrosSerializer, EvaluacionRuedaSerializer,
-    AsignarDirectorSerializer, AsignarStaffSerializer, CourseSerializer, DiaEdicionSerializer,
-    DirectorEdicionSerializer, EnrollmentSerializer, EntrenadorSerializer, EquipoPLSerializer, FundacionSerializer,
+    AsignarEntrenadorSerializer, AsignarStaffSerializer, CourseSerializer, DiaEdicionSerializer,
+    EntrenadorEdicionSerializer, EnrollmentSerializer, EntrenadorSerializer, EquipoPLSerializer, FundacionSerializer,
     GenerarDiasSerializer, LegadoSerializer, RecaudoLegadoSerializer,
     LlamadaInvitacionSerializer, LlamadaSeguimientoSerializer, MarcarAsistenciaSerializer, MiembroSerializer, NotaObservadorSerializer,
     PagoSerializer, PersonaSerializer, PiezasAvanzadoSerializer, ProgramarSeguimientoSerializer, ProgramSerializer,
     ReprogramarLlamadaSerializer, RepartirStaffSerializer, datos_prospecto,
 )
-from .centro import ACOMPANANTES, CentroViewSet, PermisoTenant, Rol
+from .centro import ACOMPANANTES, OFICINA, CentroViewSet, PermisoTenant, Rol
 
 
 def inscripciones_para_camino():
@@ -107,30 +107,42 @@ class SimpleProgramViewSet(CentroViewSet):
 
 
 class SimpleCourseViewSet(CentroViewSet):
-    """Ediciones del centro. Las gestiona el administrador del centro."""
-    queryset = Course.objects.select_related('program').prefetch_related('directores__entrenador')
+    """Ediciones del centro. Las gestiona el administrador del centro.
+
+    El director de una edición reparte y mueve sus grupos de staff o senior.
+    """
+    queryset = Course.objects.select_related('program', 'director').prefetch_related('entrenadores__entrenador')
     serializer_class = CourseSerializer
     mensaje_protegido = 'La edición tiene pagos o llegadas registradas; no se puede eliminar.'
+    roles_por_accion = {
+        'asignar_staff': (Rol.ADMIN_CENTRO, Rol.DIRECTOR),
+        'repartir_staff': (Rol.ADMIN_CENTRO, Rol.DIRECTOR),
+    }
+
+    def exigir_que_la_gestione(self, edicion):
+        user = self.request.user
+        if not (ve_todos_los_grupos(user, self.centro) or dirige(user, edicion)):
+            raise PermissionDenied('Solo el director de la edición o el administrador del centro cambian sus grupos.')
 
     @action(detail=True, methods=['post', 'delete'])
-    def director(self, request, pk=None):
-        """POST asigna o cambia el director; DELETE deja la edición sin director."""
+    def entrenador(self, request, pk=None):
+        """POST asigna o cambia el entrenador; DELETE deja la edición sin entrenador."""
         edicion = self.get_object()
         if request.method == 'DELETE':
-            DirectorEdicion.quitar(edicion)
+            EntrenadorEdicion.quitar(edicion)
             return Response(status=status.HTTP_204_NO_CONTENT)
 
-        entrada = AsignarDirectorSerializer(data=request.data, context=self.get_serializer_context())
+        entrada = AsignarEntrenadorSerializer(data=request.data, context=self.get_serializer_context())
         entrada.is_valid(raise_exception=True)
-        periodo = DirectorEdicion.asignar(edicion, entrada.validated_data['entrenador'], request.user)
-        return Response(DirectorEdicionSerializer(periodo).data)
+        periodo = EntrenadorEdicion.asignar(edicion, entrada.validated_data['entrenador'], request.user)
+        return Response(EntrenadorEdicionSerializer(periodo).data)
 
     @action(detail=True, methods=['get'])
-    def directores(self, request, pk=None):
-        """Historial de directores de la edición, del más reciente al más antiguo."""
+    def entrenadores(self, request, pk=None):
+        """Historial de entrenadores de la edición, del más reciente al más antiguo."""
         edicion = self.get_object()
-        historial = edicion.directores.select_related('entrenador', 'asignado_por')
-        return Response(DirectorEdicionSerializer(historial, many=True).data)
+        historial = edicion.entrenadores.select_related('entrenador', 'asignado_por')
+        return Response(EntrenadorEdicionSerializer(historial, many=True).data)
 
     @action(detail=True, methods=['get', 'post'])
     def dias(self, request, pk=None):
@@ -156,6 +168,7 @@ class SimpleCourseViewSet(CentroViewSet):
     def asignar_staff(self, request, pk=None):
         """Mueve inscripciones al grupo de un staff, o las deja sin staff."""
         edicion = self.get_object()
+        self.exigir_que_la_gestione(edicion)
         entrada = AsignarStaffSerializer(data=request.data, context={'edicion': edicion})
         entrada.is_valid(raise_exception=True)
         entrada.asignar()
@@ -165,6 +178,7 @@ class SimpleCourseViewSet(CentroViewSet):
     def repartir_staff(self, request, pk=None):
         """Reparte a quienes no tienen staff entre los indicados, equilibrando los grupos."""
         edicion = self.get_object()
+        self.exigir_que_la_gestione(edicion)
         entrada = RepartirStaffSerializer(data=request.data, context={'edicion': edicion})
         entrada.is_valid(raise_exception=True)
         repartir(edicion, entrada.validated_data['staff'])
@@ -182,14 +196,14 @@ class EntrenadorViewSet(CentroViewSet):
             queryset = queryset.filter(activo=True)
         return queryset
 
-    mensaje_protegido = 'Este entrenador ya dirigió ediciones. Desactívalo en lugar de eliminarlo.'
+    mensaje_protegido = 'Este entrenador ya llevó ediciones. Desactívalo en lugar de eliminarlo.'
 
 
 class SimpleEnrollmentViewSet(CentroViewSet):
     """Inscripciones del centro. Las gestionan el administrador y registro."""
     queryset = Enrollment.objects.select_related('student', 'course').prefetch_related('student__personas', 'pagos')
     serializer_class = EnrollmentSerializer
-    roles_escritura = (Rol.ADMIN_CENTRO, Rol.REGISTRO)
+    roles_escritura = (Rol.ADMIN_CENTRO, *OFICINA)
     mensaje_protegido = 'La inscripción tiene pagos, notas o llamadas registradas; no se puede eliminar.'
 
     def get_queryset(self):
@@ -251,7 +265,7 @@ class LlamadaInvitacionViewSet(CentroViewSet):
     """Llamadas de invitación a prospectos. Las anotan el administrador y registro."""
     queryset = LlamadaInvitacion.objects.select_related('registrado_por', 'edicion_invitada')
     serializer_class = LlamadaInvitacionSerializer
-    roles_escritura = (Rol.ADMIN_CENTRO, Rol.REGISTRO)
+    roles_escritura = (Rol.ADMIN_CENTRO, *OFICINA)
     http_method_names = ['get', 'post', 'delete', 'head', 'options']
 
     def get_queryset(self):
@@ -278,7 +292,7 @@ class DiaEdicionViewSet(CentroViewSet):
     queryset = DiaEdicion.objects.select_related('course')
     serializer_class = DiaEdicionSerializer
     http_method_names = ['get', 'post', 'delete', 'head', 'options']
-    roles_por_accion = {'marcar': (Rol.ADMIN_CENTRO, Rol.REGISTRO, *ACOMPANANTES)}
+    roles_por_accion = {'marcar': (Rol.ADMIN_CENTRO, *OFICINA, *ACOMPANANTES)}
     mensaje_protegido = 'Este día ya tiene llegadas registradas; no se puede eliminar.'
 
     def get_queryset(self):
@@ -326,8 +340,20 @@ class AlertaDesercionViewSet(CentroViewSet):
         raise MethodNotAllowed(request.method)
 
 
+SEGUIMIENTO = (Rol.ADMIN_CENTRO, *ACOMPANANTES, Rol.DIRECTOR)
+
+
 def ve_todos_los_grupos(user, centro):
     return user.es_superadmin or user.tiene_rol(centro, Rol.ADMIN_CENTRO)
+
+
+def de_su_grupo(user, centro, inscripcion='inscripcion'):
+    """Lo de las inscripciones que acompaña como staff o senior, o de las ediciones que dirige."""
+    return Q(**{f'{inscripcion}__staff': user}) | Q(**{f'{inscripcion}__course__in': ediciones_que_dirige(user, centro)})
+
+
+def gestiona(user, centro, inscripcion):
+    return ve_todos_los_grupos(user, centro) or inscripcion.staff_id == user.id or dirige(user, inscripcion.course)
 
 
 class MiGrupoViewSet(CentroViewSet):
@@ -351,21 +377,22 @@ class MiGrupoViewSet(CentroViewSet):
 
 
 class NotaObservadorViewSet(CentroViewSet):
-    """Notas del observador. El staff ve y escribe las de su grupo; el administrador, todas.
+    """Notas del observador. El staff ve y escribe las de su grupo; el director, las de sus ediciones;
+    el administrador, todas.
 
     Solo quien la escribió o el administrador del centro la elimina.
     """
     queryset = NotaObservador.objects.select_related('autor', 'inscripcion__course')
     serializer_class = NotaObservadorSerializer
-    roles_lectura = (Rol.ADMIN_CENTRO, *ACOMPANANTES)
-    roles_escritura = (Rol.ADMIN_CENTRO, *ACOMPANANTES)
+    roles_lectura = SEGUIMIENTO
+    roles_escritura = SEGUIMIENTO
     http_method_names = ['get', 'post', 'delete', 'head', 'options']
 
     def get_queryset(self):
         queryset = super().get_queryset()
         user = self.request.user
         if not ve_todos_los_grupos(user, self.centro):
-            queryset = queryset.filter(inscripcion__staff=user)
+            queryset = queryset.filter(de_su_grupo(user, self.centro))
         params = self.request.query_params
         if params.get('inscripcion'):
             queryset = queryset.filter(inscripcion_id=params['inscripcion'])
@@ -375,8 +402,7 @@ class NotaObservadorViewSet(CentroViewSet):
 
     def perform_create(self, serializer):
         user = self.request.user
-        inscripcion = serializer.validated_data['inscripcion']
-        if not ve_todos_los_grupos(user, self.centro) and inscripcion.staff_id != user.id:
+        if not gestiona(user, self.centro, serializer.validated_data['inscripcion']):
             raise PermissionDenied('Solo puedes anotar a estudiantes de tu grupo.')
         serializer.save(tenant=self.centro, autor=user)
 
@@ -388,7 +414,8 @@ class NotaObservadorViewSet(CentroViewSet):
 
 
 class LlamadaSeguimientoViewSet(CentroViewSet):
-    """Calendario de llamadas de seguimiento. El staff ve y agenda las de su grupo; el administrador, todas.
+    """Calendario de llamadas de seguimiento. El staff ve y agenda las de su grupo; el director, las de sus
+    ediciones; el administrador, todas.
 
     Filtros: `?desde=` y `?hasta=` (fechas, hora de Bogotá), `?estado=`, `?staff=`, `?inscripcion=`, `?course=`.
     """
@@ -396,8 +423,8 @@ class LlamadaSeguimientoViewSet(CentroViewSet):
         'inscripcion__student', 'inscripcion__course', 'staff', 'reprogramacion',
     ).prefetch_related('inscripcion__student__personas')
     serializer_class = LlamadaSeguimientoSerializer
-    roles_lectura = (Rol.ADMIN_CENTRO, *ACOMPANANTES)
-    roles_escritura = (Rol.ADMIN_CENTRO, *ACOMPANANTES)
+    roles_lectura = SEGUIMIENTO
+    roles_escritura = SEGUIMIENTO
     http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
     pagination_class = None
 
@@ -405,7 +432,7 @@ class LlamadaSeguimientoViewSet(CentroViewSet):
         queryset = super().get_queryset()
         user = self.request.user
         if not ve_todos_los_grupos(user, self.centro):
-            queryset = queryset.filter(Q(staff=user) | Q(inscripcion__staff=user))
+            queryset = queryset.filter(Q(staff=user) | de_su_grupo(user, self.centro))
         params = self.request.query_params
         zona = timezone.get_current_timezone()
         try:
@@ -421,8 +448,7 @@ class LlamadaSeguimientoViewSet(CentroViewSet):
         return queryset
 
     def exigir_grupo(self, inscripcion):
-        user = self.request.user
-        if not ve_todos_los_grupos(user, self.centro) and inscripcion.staff_id != user.id:
+        if not gestiona(self.request.user, self.centro, inscripcion):
             raise PermissionDenied('Solo agendas llamadas de estudiantes de tu grupo.')
 
     def perform_create(self, serializer):
@@ -464,7 +490,7 @@ class PagoViewSet(CentroViewSet):
     """Abonos de las inscripciones. Oficina los registra; solo el administrador del centro los elimina."""
     queryset = Pago.objects.select_related('registrado_por')
     serializer_class = PagoSerializer
-    roles_escritura = (Rol.ADMIN_CENTRO, Rol.REGISTRO)
+    roles_escritura = (Rol.ADMIN_CENTRO, *OFICINA)
     http_method_names = ['get', 'post', 'delete', 'head', 'options']
 
     def get_queryset(self):
@@ -494,7 +520,7 @@ class PersonaViewSet(CentroViewSet):
         Prefetch('user__enrollments', queryset=inscripciones_para_camino()),
     )
     serializer_class = PersonaSerializer
-    roles_escritura = (Rol.ADMIN_CENTRO, Rol.REGISTRO)
+    roles_escritura = (Rol.ADMIN_CENTRO, *OFICINA)
     http_method_names = ['get', 'post', 'patch', 'head', 'options']
 
     def get_queryset(self):
@@ -523,7 +549,7 @@ class AspectoRuedaViewSet(CentroViewSet):
     """Aspectos de la rueda de la vida del centro. Los ajusta el administrador; todos los consultan."""
     queryset = AspectoRueda.objects.all()
     serializer_class = AspectoRuedaSerializer
-    roles_lectura = (Rol.ADMIN_CENTRO, Rol.REGISTRO, *ACOMPANANTES, Rol.ESTUDIANTE)
+    roles_lectura = (Rol.ADMIN_CENTRO, *OFICINA, *ACOMPANANTES, Rol.ESTUDIANTE)
     http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
     pagination_class = None
     mensaje_protegido = 'Este aspecto ya tiene declaraciones o puntajes. Desactívalo en lugar de eliminarlo.'
@@ -538,12 +564,12 @@ class RuedaViewSet(CentroViewSet):
     """Rueda de la vida de una persona: su carta de logros y sus puntajes en el tiempo.
 
     El estudiante ve y escribe la suya (sin `?persona=`); el staff, la de las personas de su grupo;
-    el administrador, la de cualquiera.
+    el director, la de las personas de sus ediciones; el administrador, la de cualquiera.
     """
     queryset = Persona.objects.select_related('user')
     http_method_names = ['get', 'post', 'head', 'options']
-    roles_lectura = (Rol.ADMIN_CENTRO, *ACOMPANANTES, Rol.ESTUDIANTE)
-    roles_escritura = (Rol.ADMIN_CENTRO, *ACOMPANANTES, Rol.ESTUDIANTE)
+    roles_lectura = (*SEGUIMIENTO, Rol.ESTUDIANTE)
+    roles_escritura = (*SEGUIMIENTO, Rol.ESTUDIANTE)
 
     def persona(self):
         if self.centro is None:
@@ -593,12 +619,13 @@ class RuedaViewSet(CentroViewSet):
 class ConversacionViewSet(CentroViewSet):
     """Mensajes del staff con su grupo: una conversación directa por estudiante y una de grupo por edición.
 
-    El administrador puede revisar todas con `?todas=1` (y `?course=`), pero solo escriben los participantes.
+    El administrador puede revisar todas con `?todas=1` (y `?course=`), y el director las de sus ediciones,
+    pero solo escriben los participantes.
     """
     queryset = Conversacion.objects.select_related('course', 'staff', 'inscripcion__student')
     http_method_names = ['get', 'post', 'head', 'options']
-    roles_lectura = (Rol.ADMIN_CENTRO, *ACOMPANANTES, Rol.ESTUDIANTE)
-    roles_escritura = (Rol.ADMIN_CENTRO, *ACOMPANANTES, Rol.ESTUDIANTE)
+    roles_lectura = (*SEGUIMIENTO, Rol.ESTUDIANTE)
+    roles_escritura = (*SEGUIMIENTO, Rol.ESTUDIANTE)
     LARGO_MAXIMO = 4000
 
     def list(self, request, *args, **kwargs):
@@ -608,6 +635,10 @@ class ConversacionViewSet(CentroViewSet):
         params = request.query_params
         if params.get('todas') in ('1', 'true') and ve_todos_los_grupos(user, self.centro):
             conversaciones = self.get_queryset()
+        elif params.get('todas') in ('1', 'true') and user.tiene_rol(self.centro, Rol.DIRECTOR):
+            conversaciones = self.get_queryset().filter(
+                Q(course__in=ediciones_que_dirige(user, self.centro)) | Q(pk__in=asegurar_conversaciones(user, self.centro)),
+            )
         else:
             conversaciones = asegurar_conversaciones(user, self.centro)
         if params.get('course'):
@@ -645,11 +676,12 @@ class ConversacionViewSet(CentroViewSet):
 
 
 class PiezasAvanzadoViewSet(CentroViewSet):
-    """Piezas del Avanzado. Las escriben el staff del grupo y el administrador; el estudiante ve las suyas."""
+    """Piezas del Avanzado. Las escriben el staff del grupo, el director de la edición y el administrador;
+    el estudiante ve las suyas."""
     queryset = PiezasAvanzado.objects.select_related('inscripcion__student', 'inscripcion__course', 'actualizado_por')
     serializer_class = PiezasAvanzadoSerializer
-    roles_lectura = (Rol.ADMIN_CENTRO, *ACOMPANANTES, Rol.ESTUDIANTE)
-    roles_escritura = (Rol.ADMIN_CENTRO, *ACOMPANANTES)
+    roles_lectura = (*SEGUIMIENTO, Rol.ESTUDIANTE)
+    roles_escritura = SEGUIMIENTO
     http_method_names = ['get', 'post', 'patch', 'head', 'options']
     pagination_class = None
 
@@ -657,13 +689,12 @@ class PiezasAvanzadoViewSet(CentroViewSet):
         queryset = super().get_queryset()
         user = self.request.user
         if not ve_todos_los_grupos(user, self.centro):
-            queryset = queryset.filter(Q(inscripcion__staff=user) | Q(inscripcion__student=user))
+            queryset = queryset.filter(de_su_grupo(user, self.centro) | Q(inscripcion__student=user))
         inscripcion = self.request.query_params.get('inscripcion')
         return queryset.filter(inscripcion_id=inscripcion) if inscripcion else queryset
 
     def exigir_grupo(self, inscripcion):
-        user = self.request.user
-        if not ve_todos_los_grupos(user, self.centro) and inscripcion.staff_id != user.id:
+        if not gestiona(self.request.user, self.centro, inscripcion):
             raise PermissionDenied('Solo escribes las piezas de estudiantes de tu grupo.')
 
     def perform_create(self, serializer):
@@ -744,7 +775,7 @@ class RecaudoLegadoViewSet(CentroViewSet):
     queryset = RecaudoLegado.objects.select_related('registrado_por')
     serializer_class = RecaudoLegadoSerializer
     http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
-    roles_escritura = (Rol.ADMIN_CENTRO, Rol.REGISTRO)
+    roles_escritura = (Rol.ADMIN_CENTRO, *OFICINA)
     pagination_class = None
 
     def get_queryset(self):

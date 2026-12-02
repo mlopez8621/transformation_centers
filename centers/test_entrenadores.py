@@ -2,7 +2,7 @@ from django.db import IntegrityError, transaction
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from centers.models import DirectorEdicion, Entrenador
+from centers.models import Entrenador, EntrenadorEdicion
 from tenants.models import Membresia
 from tenants.tests import crear_centro, crear_edicion, crear_usuario
 
@@ -40,10 +40,10 @@ class DirectorioBase(TestCase):
         return self.client.delete(url, HTTP_X_CENTRO='centro-a')
 
     def asignar(self, entrenador):
-        return self.post(f'/api/courses/{self.edicion.id}/director/', {'entrenador': entrenador.id})
+        return self.post(f'/api/courses/{self.edicion.id}/entrenador/', {'entrenador': entrenador.id})
 
-    def director_actual(self):
-        return self.get(f'/api/courses/{self.edicion.id}/').data['director']
+    def entrenador_actual(self):
+        return self.get(f'/api/courses/{self.edicion.id}/').data['entrenador']
 
 
 class DirectorioTests(DirectorioBase):
@@ -85,24 +85,24 @@ class DirectorioTests(DirectorioBase):
         self.assertTrue(Entrenador.objects.filter(pk=self.ana.pk).exists())
 
 
-class DirectorDeEdicionTests(DirectorioBase):
-    def test_la_edicion_empieza_sin_director(self):
-        self.assertIsNone(self.director_actual())
+class EntrenadorDeEdicionTests(DirectorioBase):
+    def test_la_edicion_empieza_sin_entrenador(self):
+        self.assertIsNone(self.entrenador_actual())
 
-    def test_asigna_director(self):
+    def test_asigna_entrenador(self):
         respuesta = self.asignar(self.ana)
         self.assertEqual(respuesta.status_code, 200, respuesta.content)
-        director = self.director_actual()
-        self.assertEqual(director['entrenador_nombre'], 'Ana Coach')
-        self.assertEqual(director['entrenador_telefono'], '3001112233')
-        self.assertEqual(director['asignado_por'], self.admin.email)
+        entrenador = self.entrenador_actual()
+        self.assertEqual(entrenador['entrenador_nombre'], 'Ana Coach')
+        self.assertEqual(entrenador['entrenador_telefono'], '3001112233')
+        self.assertEqual(entrenador['asignado_por'], self.admin.email)
 
-    def test_cambiar_director_conserva_el_historial(self):
+    def test_cambiar_entrenador_conserva_el_historial(self):
         self.asignar(self.ana)
         self.asignar(self.luis)
 
-        self.assertEqual(self.director_actual()['entrenador_nombre'], 'Luis Coach')
-        historial = self.get(f'/api/courses/{self.edicion.id}/directores/').data
+        self.assertEqual(self.entrenador_actual()['entrenador_nombre'], 'Luis Coach')
+        historial = self.get(f'/api/courses/{self.edicion.id}/entrenadores/').data
         self.assertEqual([p['entrenador_nombre'] for p in historial], ['Luis Coach', 'Ana Coach'])
         self.assertIsNone(historial[0]['hasta'])
         self.assertIsNotNone(historial[1]['hasta'])
@@ -111,13 +111,13 @@ class DirectorDeEdicionTests(DirectorioBase):
     def test_reasignar_al_mismo_no_crea_otro_periodo(self):
         self.asignar(self.ana)
         self.asignar(self.ana)
-        self.assertEqual(DirectorEdicion.objects.count(), 1)
+        self.assertEqual(EntrenadorEdicion.objects.count(), 1)
 
-    def test_quitar_director_deja_la_edicion_sin_director_y_conserva_el_historial(self):
+    def test_quitar_entrenador_deja_la_edicion_sin_entrenador_y_conserva_el_historial(self):
         self.asignar(self.ana)
-        self.assertEqual(self.delete(f'/api/courses/{self.edicion.id}/director/').status_code, 204)
-        self.assertIsNone(self.director_actual())
-        self.assertEqual(len(self.get(f'/api/courses/{self.edicion.id}/directores/').data), 1)
+        self.assertEqual(self.delete(f'/api/courses/{self.edicion.id}/entrenador/').status_code, 204)
+        self.assertIsNone(self.entrenador_actual())
+        self.assertEqual(len(self.get(f'/api/courses/{self.edicion.id}/entrenadores/').data), 1)
 
     def test_no_asigna_entrenadores_de_otro_centro(self):
         respuesta = self.asignar(self.ajeno)
@@ -130,15 +130,15 @@ class DirectorDeEdicionTests(DirectorioBase):
 
     def test_no_toca_ediciones_de_otro_centro(self):
         edicion_ajena = crear_edicion(self.otro_centro)
-        respuesta = self.post(f'/api/courses/{edicion_ajena.id}/director/', {'entrenador': self.ana.id})
+        respuesta = self.post(f'/api/courses/{edicion_ajena.id}/entrenador/', {'entrenador': self.ana.id})
         self.assertEqual(respuesta.status_code, 404)
 
-    def test_registro_no_cambia_directores(self):
+    def test_registro_no_cambia_entrenadores(self):
         self.como(self.con_rol('registro@example.com', Rol.REGISTRO))
         self.assertEqual(self.asignar(self.ana).status_code, 403)
-        self.assertEqual(self.get(f'/api/courses/{self.edicion.id}/directores/').status_code, 200)
+        self.assertEqual(self.get(f'/api/courses/{self.edicion.id}/entrenadores/').status_code, 200)
 
-    def test_la_base_impide_dos_directores_vigentes(self):
-        DirectorEdicion.objects.create(tenant=self.centro, course=self.edicion, entrenador=self.ana)
+    def test_la_base_impide_dos_entrenadores_vigentes(self):
+        EntrenadorEdicion.objects.create(tenant=self.centro, course=self.edicion, entrenador=self.ana)
         with self.assertRaises(IntegrityError), transaction.atomic():
-            DirectorEdicion.objects.create(tenant=self.centro, course=self.edicion, entrenador=self.luis)
+            EntrenadorEdicion.objects.create(tenant=self.centro, course=self.edicion, entrenador=self.luis)

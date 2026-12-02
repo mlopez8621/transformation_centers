@@ -16,6 +16,7 @@ export default function CenterDashboard() {
   const puedeConfigurar = Boolean(
     sesion && (sesion.usuario.es_superadmin || auth.tieneRol(sesion, slug, ['ADMIN_CENTRO']))
   )
+  const esDirector = Boolean(sesion && auth.tieneRol(sesion, slug, ['DIRECTOR']))
   
   const [center, setCenter] = useState<Tenant | null>(null)
   const [programs, setPrograms] = useState<Program[]>([])
@@ -311,7 +312,7 @@ export default function CenterDashboard() {
           {puedeConfigurar && (
             <div className="bg-white rounded-lg shadow p-6">
               <h3 className="text-lg font-semibold text-gray-900 mb-4">Equipo del centro</h3>
-              <p className="text-gray-600 mb-4">Oficina, staff (Básico y Avanzado) y senior (Programa de Liderazgo)</p>
+              <p className="text-gray-600 mb-4">Oficina, directores, staff (Básico y Avanzado) y senior (Programa de Liderazgo)</p>
               <button
                 type="button"
                 onClick={() => router.push(`/center/${slug}/equipo`)}
@@ -322,10 +323,10 @@ export default function CenterDashboard() {
             </div>
           )}
 
-          {puedeConfigurar && (
+          {(puedeConfigurar || esDirector) && (
             <div className="bg-white rounded-lg shadow p-6">
               <h3 className="text-lg font-semibold text-gray-900 mb-4">Mensajes</h3>
-              <p className="text-gray-600 mb-4">Conversaciones del staff con sus grupos</p>
+              <p className="text-gray-600 mb-4">{puedeConfigurar ? 'Conversaciones del staff con sus grupos' : 'Conversaciones de los grupos de las ediciones que diriges'}</p>
               <button
                 type="button"
                 onClick={() => router.push(`/center/${slug}/mensajes`)}
@@ -364,7 +365,7 @@ export default function CenterDashboard() {
 
           <div className="bg-white rounded-lg shadow p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Entrenadores</h3>
-            <p className="text-gray-600 mb-4">Directorio de entrenadores para dirigir ediciones</p>
+            <p className="text-gray-600 mb-4">Directorio de los entrenadores que llevan las ediciones</p>
             <button
               type="button"
               onClick={() => router.push(`/center/${slug}/entrenadores`)}
