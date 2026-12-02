@@ -1,3 +1,5 @@
+from datetime import date, datetime, time
+
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import MethodNotAllowed, PermissionDenied, ValidationError
@@ -5,20 +7,22 @@ from rest_framework.response import Response
 from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.http import JsonResponse
+from django.utils import timezone
 from tenants.models import Tenant
 from centers.asistencia import alertas_de_desercion, planilla_del_dia
 from centers.camino import Etapa, camino_de
 from centers.grupos import datos_estudiante, grupos_de_edicion, inscripciones_del_grupo, repartir
 from centers.models import (
-    Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion, NotaObservador, Pago,
-    Persona,
+    Program, Course, DiaEdicion, DirectorEdicion, Enrollment, Entrenador, LlamadaInvitacion, LlamadaSeguimiento,
+    NotaObservador, Pago, Persona,
 )
 from tenants.serializers import TenantSerializer
 from centers.serializers import (
     AsignarDirectorSerializer, AsignarStaffSerializer, CourseSerializer, DiaEdicionSerializer,
     DirectorEdicionSerializer, EnrollmentSerializer, EntrenadorSerializer, GenerarDiasSerializer,
-    LlamadaInvitacionSerializer, MarcarAsistenciaSerializer, NotaObservadorSerializer, PagoSerializer,
-    PersonaSerializer, ProgramSerializer, RepartirStaffSerializer, datos_prospecto,
+    LlamadaInvitacionSerializer, LlamadaSeguimientoSerializer, MarcarAsistenciaSerializer, NotaObservadorSerializer,
+    PagoSerializer, PersonaSerializer, ProgramarSeguimientoSerializer, ProgramSerializer,
+    ReprogramarLlamadaSerializer, RepartirStaffSerializer, datos_prospecto,
 )
 from .centro import CentroViewSet, PermisoTenant, Rol
 
@@ -53,6 +57,7 @@ def api_root(request):
             'alertas_desercion': '/api/alertas-desercion/',
             'mi_grupo': '/api/mi-grupo/',
             'notas': '/api/notas/',
+            'llamadas_seguimiento': '/api/llamadas-seguimiento/',
         }
     })
 
@@ -164,7 +169,7 @@ class SimpleEnrollmentViewSet(CentroViewSet):
     queryset = Enrollment.objects.select_related('student', 'course').prefetch_related('student__personas', 'pagos')
     serializer_class = EnrollmentSerializer
     roles_escritura = (Rol.ADMIN_CENTRO, Rol.REGISTRO)
-    mensaje_protegido = 'La inscripción tiene pagos o notas registradas; no se puede eliminar.'
+    mensaje_protegido = 'La inscripción tiene pagos, notas o llamadas registradas; no se puede eliminar.'
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -359,6 +364,79 @@ class NotaObservadorViewSet(CentroViewSet):
         if not (instance.autor_id == user.id or ve_todos_los_grupos(user, self.centro)):
             raise PermissionDenied('Solo quien la escribió o el administrador del centro elimina la nota.')
         instance.delete()
+
+
+class LlamadaSeguimientoViewSet(CentroViewSet):
+    """Calendario de llamadas de seguimiento. El staff ve y agenda las de su grupo; el administrador, todas.
+
+    Filtros: `?desde=` y `?hasta=` (fechas, hora de Bogotá), `?estado=`, `?staff=`, `?inscripcion=`, `?course=`.
+    """
+    queryset = LlamadaSeguimiento.objects.select_related(
+        'inscripcion__student', 'inscripcion__course', 'staff', 'reprogramacion',
+    ).prefetch_related('inscripcion__student__personas')
+    serializer_class = LlamadaSeguimientoSerializer
+    roles_lectura = (Rol.ADMIN_CENTRO, Rol.STAFF)
+    roles_escritura = (Rol.ADMIN_CENTRO, Rol.STAFF)
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
+    pagination_class = None
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        user = self.request.user
+        if not ve_todos_los_grupos(user, self.centro):
+            queryset = queryset.filter(Q(staff=user) | Q(inscripcion__staff=user))
+        params = self.request.query_params
+        zona = timezone.get_current_timezone()
+        try:
+            if params.get('desde'):
+                queryset = queryset.filter(fecha_hora__gte=datetime.combine(date.fromisoformat(params['desde']), time.min, zona))
+            if params.get('hasta'):
+                queryset = queryset.filter(fecha_hora__lt=datetime.combine(date.fromisoformat(params['hasta']), time.min, zona))
+        except ValueError:
+            raise ValidationError({'detail': 'Las fechas van en formato AAAA-MM-DD.'})
+        for campo, filtro in (('estado', 'estado'), ('staff', 'staff_id'), ('inscripcion', 'inscripcion_id'), ('course', 'inscripcion__course_id')):
+            if params.get(campo):
+                queryset = queryset.filter(**{filtro: params[campo]})
+        return queryset
+
+    def exigir_grupo(self, inscripcion):
+        user = self.request.user
+        if not ve_todos_los_grupos(user, self.centro) and inscripcion.staff_id != user.id:
+            raise PermissionDenied('Solo agendas llamadas de estudiantes de tu grupo.')
+
+    def perform_create(self, serializer):
+        self.exigir_grupo(serializer.validated_data['inscripcion'])
+        serializer.save(tenant=self.centro, creada_por=self.request.user)
+
+    def perform_destroy(self, instance):
+        if instance.estado != LlamadaSeguimiento.Estado.PROGRAMADA:
+            raise ValidationError({'detail': 'Solo se elimina una llamada programada; las demás quedan en el historial.'})
+        user = self.request.user
+        if not (instance.creada_por_id == user.id or ve_todos_los_grupos(user, self.centro)):
+            raise PermissionDenied('Solo quien la agendó o el administrador del centro elimina la llamada.')
+        instance.delete()
+
+    @action(detail=False, methods=['post'])
+    def programar(self, request):
+        """Agenda la serie de llamadas de un estudiante hasta el siguiente encuentro."""
+        entrada = ProgramarSeguimientoSerializer(data=request.data, context=self.get_serializer_context())
+        entrada.is_valid(raise_exception=True)
+        self.exigir_grupo(entrada.validated_data['inscripcion'])
+        creadas = entrada.crear(request.user)
+        llamadas = self.get_queryset().filter(pk__in=[c.pk for c in creadas])
+        return Response(
+            {'hasta': entrada.validated_data['hasta'], 'llamadas': self.get_serializer(llamadas, many=True).data},
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(detail=True, methods=['post'])
+    def reprogramar(self, request, pk=None):
+        """Agenda de nuevo una llamada que no se realizó. La original queda como no realizada."""
+        llamada = self.get_object()
+        entrada = ReprogramarLlamadaSerializer(data=request.data, context={'llamada': llamada})
+        entrada.is_valid(raise_exception=True)
+        nueva = entrada.crear(request.user)
+        return Response(self.get_serializer(self.get_queryset().get(pk=nueva.pk)).data, status=status.HTTP_201_CREATED)
 
 
 class PagoViewSet(CentroViewSet):
